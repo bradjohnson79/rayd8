@@ -4,7 +4,7 @@ import { retrieveSigils } from './retrieval.js'
 
 export interface AgentAnswers {
   intention: string
-  durationMinutes: 15 | 30 | 60 | null
+  durationMinutes: number
   rotationSeconds: 15 | 30 | 60 | 90
   intensity: number
   cymatics: boolean

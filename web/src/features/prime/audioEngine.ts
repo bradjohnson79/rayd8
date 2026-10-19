@@ -21,6 +21,10 @@ export class PrimeSpatialAudioEngine {
   contextsOpened = 0
   musicElementsAttached = 0
 
+  get musicPaused() {
+    return this.musicElement ? this.musicElement.paused : null
+  }
+
   get state(): AudioContextState | 'closed' {
     return this.context?.state ?? 'closed'
   }

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import type { InferSelectModel } from 'drizzle-orm'
 import { db } from '../db/client.js'
+import { assertDevelopmentDatabaseWritable } from '../db/devWriteGuard.js'
 import { env } from '../env.js'
 import {
   activeSessions,
@@ -268,6 +269,8 @@ export async function syncUserFromClerk(userId: string) {
       createdAt: new Date(),
     }
   }
+
+  await assertDevelopmentDatabaseWritable()
 
   const [existingUserById] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 

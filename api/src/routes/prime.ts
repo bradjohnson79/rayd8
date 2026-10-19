@@ -7,6 +7,7 @@ import { composePrescription } from '../modules/prime/core/agent.js'
 import { createDefaultPrescription, primePrescriptionSchema } from '../modules/prime/core/prescription.js'
 import { deletePrimeAsset, readPrimeAsset, writePrimeAsset } from '../modules/prime/assetStore.js'
 import { publishedFoundrySigils, searchFoundry } from '../modules/prime/foundryState.js'
+import { listSavedSessions, readSavedSession, saveSession, selectableSigils } from '../modules/prime/savedSessions.js'
 import { primeIsOpen, rejectPrimeDisabled } from '../modules/prime/primeGate.js'
 import { env } from '../env.js'
 
@@ -17,7 +18,7 @@ const faceSchema = z.object({
 
 const composeSchema = z.object({
   intention: z.string().min(3).max(500),
-  durationMinutes: z.union([z.literal(15), z.literal(30), z.literal(60), z.null()]),
+  durationMinutes: z.number().int().min(5).max(120),
   rotationSeconds: z.union([z.literal(15), z.literal(30), z.literal(60), z.literal(90)]),
   intensity: z.number().int().min(1).max(8),
   cymatics: z.boolean(),
@@ -43,6 +44,83 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
       return rejectPrimeDisabled(reply)
     }
     return { enabled: true }
+  })
+
+  app.get('/v1/prime/sigils/selectable', async (request, reply) => {
+    if (!primeIsOpen()) {
+      return rejectPrimeDisabled(reply)
+    }
+    if (!requireUser(request, reply)) {
+      return
+    }
+    const query = z.object({
+      q: z.string().max(80).optional(),
+      domain: z.enum(['physical', 'emotional', 'mental', 'causal']).optional(),
+    }).parse(request.query)
+    return { sigils: await selectableSigils(query.q ?? '', query.domain) }
+  })
+
+  app.get('/v1/prime/sessions', async (request, reply) => {
+    if (!primeIsOpen()) {
+      return rejectPrimeDisabled(reply)
+    }
+    const userId = requireUser(request, reply)
+    if (!userId) {
+      return
+    }
+    const sessions = await listSavedSessions(userId)
+    if (!sessions) {
+      return reply.code(409).send({ error: 'Prime development database is not connected.' })
+    }
+    return {
+      sessions: sessions.map((session) => ({
+        id: session.id,
+        name: session.name,
+        updatedAt: session.updatedAt,
+        warnings: session.warnings,
+      })),
+    }
+  })
+
+  app.get('/v1/prime/sessions/:sessionId', async (request, reply) => {
+    if (!primeIsOpen()) {
+      return rejectPrimeDisabled(reply)
+    }
+    const userId = requireUser(request, reply)
+    if (!userId) {
+      return
+    }
+    const params = z.object({ sessionId: z.string().uuid() }).parse(request.params)
+    const session = await readSavedSession(userId, params.sessionId)
+    if (!session) {
+      return reply.code(409).send({ error: 'Prime development database is not connected.' })
+    }
+    if ('missing' in session) {
+      return reply.code(404).send({ error: 'Saved session was not found.' })
+    }
+    return session
+  })
+
+  app.post('/v1/prime/sessions', async (request, reply) => {
+    if (!primeIsOpen()) {
+      return rejectPrimeDisabled(reply)
+    }
+    const userId = requireUser(request, reply)
+    if (!userId) {
+      return
+    }
+    const body = z.object({
+      name: z.string().trim().min(1).max(80),
+      prescription: primePrescriptionSchema,
+    }).parse(request.body)
+    const saved = await saveSession(userId, body.name, body.prescription)
+    if (saved.error === 'unavailable') {
+      return reply.code(409).send({ error: 'Prime development database is not connected.' })
+    }
+    if (saved.error === 'missing') {
+      return reply.code(422).send({ error: 'Choose a published sigil for each missing entry.', missing: saved.missing })
+    }
+    return saved
   })
 
   app.get('/v1/prime/prescription/default', async (request, reply) => {

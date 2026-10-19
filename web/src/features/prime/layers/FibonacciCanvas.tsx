@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { fibonacciFieldTop, locateFibonacciPass } from '../../../../../api/src/modules/prime/core/fibonacci.ts'
 import { spectralColorAt } from '../../../../../api/src/modules/prime/core/palette.ts'
 import type { PrimePrescription } from '../../../../../api/src/modules/prime/core/prescription.ts'
@@ -13,8 +13,8 @@ export function FibonacciCanvas({
   reducedMotion: boolean
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const fieldRef = useRef<HTMLDivElement>(null)
   const flow = prescription.fibonacciFlow
-  const [fieldBox, setFieldBox] = useState({ top: 0, height: 0 })
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -46,7 +46,10 @@ export function FibonacciCanvas({
     canvas.dataset.viewportHeight = String(Math.round(rect.height))
     canvas.dataset.direction = pass.direction
     canvas.dataset.progress = pass.progress.toFixed(4)
-    setFieldBox({ top, height: fieldHeight })
+    if (fieldRef.current) {
+      fieldRef.current.style.top = `${top}px`
+      fieldRef.current.style.height = `${fieldHeight}px`
+    }
     const [minSize, maxSize] = flow.particleSizeRange
 
     for (let index = 0; index < flow.particleDensity; index += 1) {
@@ -83,7 +86,7 @@ export function FibonacciCanvas({
       <div
         data-testid="prime-fibonacci-field"
         className="pointer-events-none absolute left-0 w-full"
-        style={{ top: fieldBox.top, height: fieldBox.height }}
+        ref={fieldRef}
       />
     </>
   )

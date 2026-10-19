@@ -70,6 +70,10 @@ function getPostgresErrorCode(error: unknown) {
 }
 
 function getUserSyncErrorCode(error: unknown) {
+  if (error instanceof Error && error.name === 'ProductionWriteBlocked') {
+    return 'PRODUCTION_WRITE_BLOCKED'
+  }
+
   const postgresCode = getPostgresErrorCode(error)
   const message = getErrorMessage(error).toLowerCase()
 
@@ -174,7 +178,11 @@ const authPlugin: FastifyPluginAsync = async (app) => {
         'Authenticated user sync failed',
       )
 
-      return reply.code(500).send({ code, error: code })
+      const status = code === 'PRODUCTION_WRITE_BLOCKED' ? 409 : 500
+      return reply.code(status).send({
+        code,
+        error: status === 409 ? 'Development cannot write to the production database.' : code,
+      })
     }
   })
 }

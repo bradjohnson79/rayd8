@@ -111,6 +111,36 @@ export function sanitizeSigilSvg(svg: string): { ok: true; svg: string } | { ok:
   return { ok: true, svg }
 }
 
+const FRAME_REFERENCE_PX = 140
+
+/** Maps a screen-pixel contour to viewBox units at the assumption-frame size. */
+export function contourUnits(outlineCssPx: number, framePx = FRAME_REFERENCE_PX) {
+  const px = Number.isFinite(outlineCssPx) ? Math.min(10, Math.max(3, outlineCssPx)) : 3
+  const frame = framePx > 0 ? framePx : FRAME_REFERENCE_PX
+  return (px / frame) * 1024
+}
+
+/**
+ * Draws a white outer stroke behind the original geometry.
+ * The original strokes stay on top, so internal line weight and transparent gaps are unchanged.
+ */
+export function renderContouredSigil(svg: string, outlineCssPx: number) {
+  const extra = contourUnits(outlineCssPx) * 2
+  const contoured = svg.replace(
+    /<g fill="none" stroke-linecap="round" stroke-linejoin="round">([\s\S]*?)<\/g>/,
+    (group, inner: string) => {
+      const underlay = inner
+        .replace(/stroke="[^"]*"/g, 'stroke="#ffffff"')
+        .replace(/stroke-width="([0-9.]+)"/g, (_match, width: string) => {
+          return `stroke-width="${(Number(width) + extra).toFixed(2)}"`
+        })
+      return `<g fill="none" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round">${underlay}</g>${group}`
+    },
+  )
+  const sanitized = sanitizeSigilSvg(contoured)
+  return sanitized.ok ? sanitized.svg : svg
+}
+
 export function geometrySignature(spec: DesignSpec) {
   return `${spec.domain}:${spec.rings}:${spec.spokes}:${spec.polygonSides}:${spec.innerRadius}`
 }

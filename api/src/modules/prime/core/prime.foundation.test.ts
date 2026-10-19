@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { isPrimeEnabled, assertLocalAssetDriver } from './access.js'
 import { outlinePx } from './amplification.js'
 import { composePrescription } from './agent.js'
-import { PILOT_SIGILS, renderPilotLibrary } from './catalog.js'
+import { PILOT_SIGILS, publishedPilotSigils, renderPilotLibrary } from './catalog.js'
 import { elapsedMs } from './clock.js'
 import { assertPrimeDevTarget, PRODUCTION_BRANCH_ID } from '../foundryPersistence.js'
+import { developmentWriteAllowed, missingSigilCodes, primeDevWriteAllowed, PRIME_DEV_BRANCH_ID, readBranchId } from '../primeDevGuard.js'
 import { FIBONACCI_CYCLE_SECONDS, FIBONACCI_FORWARD, fibonacciFieldTop, fibonacciSchedule, locateFibonacciPass } from './fibonacci.js'
-import { buildHexLattice, glyphFit, hexCenter, hexNeighborSpacing } from './hex.js'
+import { buildHexLattice, glyphFit, hexCenter, hexNeighborSpacing, hexRadiusFromWidth, pointInHex, responsiveHexWidth } from './hex.js'
 import { bassShelfDb, clampUnit, CYMATIC_GAIN_MAX, formulaFrequencies, resolveSpatialMode } from './audio.js'
 import { cancelPending, completeJob, enqueueIdempotent, foundryJobKey, pausePending, type FoundryJob } from './jobs.js'
 import { DOMAIN_TARGETS, FULL_CATALOG_TARGET, validateFullCatalogCounts, validateSigilManifest } from './manifest.js'
@@ -14,7 +15,9 @@ import { spectralColorAt } from './palette.js'
 import { createDefaultPrescription, primePrescriptionSchema } from './prescription.js'
 import { cosineSimilarity, retrieveSigils } from './retrieval.js'
 import { playlistIndex } from './rotation.js'
-import { sanitizeSigilSvg } from './svg.js'
+import { contourUnits, renderContouredSigil, sanitizeSigilSvg } from './svg.js'
+import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 
 describe('prime access', () => {
   it('stays off unless explicitly enabled', () => {
@@ -108,11 +111,28 @@ describe('hex grid', () => {
   })
 
   it('fits glyphs inside the cell without stretching one axis differently', () => {
-    const fitted = glyphFit(200, 100, 80)
+    const radius = hexRadiusFromWidth(64)
+    const fitted = glyphFit(170, 85, radius)
     expect(fitted.width / fitted.height).toBeCloseTo(2)
+    expect(fitted.width).toBeLessThanOrEqual(64)
+    expect(fitted.width).toBeGreaterThan(45)
+    expect(fitted.height).toBeLessThanOrEqual(radius)
+    expect(responsiveHexWidth(64, 1280)).toBe(64)
+    expect(responsiveHexWidth(64, 700)).toBe(64)
+    expect(responsiveHexWidth(175, 390)).toBeLessThan(175)
     const cells = buildHexLattice(400, 300, 48)
     expect(cells.length).toBeGreaterThan(0)
-    expect(cells.length).toBeLessThanOrEqual(160)
+    expect(cells.length).toBeLessThanOrEqual(1000)
+    const stageWidth = 1000
+    const stageHeight = 700
+    const filled = buildHexLattice(stageWidth, stageHeight, radius)
+    expect(filled.some((cell) => cell.x > 0 && cell.x < 64 && cell.y > 0 && cell.y < radius * 2)).toBe(true)
+    expect(filled.some((cell) => cell.x < 0 || cell.y < 0)).toBe(true)
+    for (let y = 0; y <= stageHeight; y += 24) {
+      for (let x = 0; x <= stageWidth; x += 24) {
+        expect(filled.some((cell) => pointInHex(x, y, cell.x, cell.y, radius))).toBe(true)
+      }
+    }
   })
 })
 
@@ -138,6 +158,35 @@ describe('prescription and agent', () => {
   it('accepts the default prescription and rejects bad gain', () => {
     const prescription = createDefaultPrescription()
     expect(primePrescriptionSchema.parse(prescription).rotationSeconds).toBe(30)
+    expect(prescription.homunculus.faces.male.frame).toEqual({ left: 42, top: 4.6, size: 16 })
+    expect(prescription.homunculus.faces.female.frame).toEqual({ left: 41, top: 5.2, size: 17 })
+    const restored = primePrescriptionSchema.parse({
+      ...prescription,
+      homunculus: { avatar: 'female', scale: 1, offsetX: 0, offsetY: 0 },
+    })
+    expect(restored.homunculus.faces.female.frame.size).toBe(17)
+    const placed = primePrescriptionSchema.parse({
+      ...prescription,
+      homunculus: {
+        ...prescription.homunculus,
+        faces: {
+          male: { scale: 1, offsetX: 0, offsetY: 0, frame: { left: 39.2, top: 3.2, size: 21.3 } },
+          female: { scale: 1, offsetX: 0, offsetY: 0, frame: { left: 39.3, top: 3, size: 21.1 } },
+        },
+      },
+    })
+    expect(placed.homunculus.faces.male.frame).toEqual({ left: 39.2, top: 3.2, size: 21.3 })
+    expect(placed.homunculus.faces.female.frame).toEqual({ left: 39.3, top: 3, size: 21.1 })
+    expect(primePrescriptionSchema.safeParse({ ...prescription, durationMinutes: 0 }).success).toBe(false)
+    expect(primePrescriptionSchema.safeParse({ ...prescription, durationMinutes: 45 }).success).toBe(true)
+    const published = new Set(publishedPilotSigils().map((sigil) => sigil.publicCode))
+    for (const playlist of Object.values(prescription.playlists)) {
+      for (const item of playlist) {
+        expect(published.has(item.sigilCode)).toBe(true)
+      }
+    }
+    expect(missingSigilCodes(prescription, published)).toEqual([])
+    expect(missingSigilCodes(prescription, new Set())).toContain('P-VITALITY-001')
     const broken = { ...prescription, audio: { ...prescription.audio, cymaticGain: 4 } }
     expect(primePrescriptionSchema.safeParse(broken).success).toBe(false)
   })
@@ -161,6 +210,34 @@ describe('prescription and agent', () => {
 })
 
 describe('sigil foundry', () => {
+  it('adds a white outer contour without rewriting the master sigils', () => {
+    const masterPaths = PILOT_SIGILS.map(
+      (sigil) => new URL(`../../../../../web/public/prime/sigils/${sigil.publicCode}.svg`, import.meta.url),
+    )
+    const before = masterPaths.map((path) => createHash('sha256').update(readFileSync(path)).digest('hex'))
+    const rendered = renderPilotLibrary()
+
+    for (const entry of rendered) {
+      for (const level of [3, 10]) {
+        const contoured = renderContouredSigil(entry.svg, level)
+        expect(contoured).toContain('stroke="#ffffff"')
+        expect(contoured).toContain('stroke-width="8"')
+        expect(contoured).not.toContain('<rect')
+        expect(contoured).not.toMatch(/fill="#ffffff"|fill="white"/i)
+        expect(sanitizeSigilSvg(contoured).ok).toBe(true)
+        const widths = [...contoured.matchAll(/stroke="#ffffff"[^>]*stroke-width="([0-9.]+)"|stroke-width="([0-9.]+)"[^>]*stroke="#ffffff"/g)]
+        expect(widths.length).toBeGreaterThan(0)
+      }
+      const thin = renderContouredSigil(entry.svg, 3)
+      const thick = renderContouredSigil(entry.svg, 10)
+      expect(thin).not.toBe(thick)
+    }
+
+    expect(contourUnits(3)).toBeLessThan(contourUnits(10))
+    const after = masterPaths.map((path) => createHash('sha256').update(readFileSync(path)).digest('hex'))
+    expect(after).toEqual(before)
+  })
+
   it('renders 12 safe pilot sigils', () => {
     const rendered = renderPilotLibrary()
     expect(rendered).toHaveLength(12)
@@ -229,5 +306,18 @@ describe('sigil foundry', () => {
         branchId: PRODUCTION_BRANCH_ID,
       }),
     ).toThrow(/prime-dev|production/)
+  })
+
+  it('refuses saved-session writes unless the connected branch is prime-dev', () => {
+    expect(primeDevWriteAllowed({ nodeEnv: 'development', primeEnabled: true, branchId: PRIME_DEV_BRANCH_ID })).toBe(true)
+    expect(primeDevWriteAllowed({ nodeEnv: 'production', primeEnabled: true, branchId: PRIME_DEV_BRANCH_ID })).toBe(false)
+    expect(primeDevWriteAllowed({ nodeEnv: 'development', primeEnabled: true, branchId: PRODUCTION_BRANCH_ID })).toBe(false)
+    expect(primeDevWriteAllowed({ nodeEnv: 'development', primeEnabled: false, branchId: PRIME_DEV_BRANCH_ID })).toBe(false)
+    expect(readBranchId([{ branch_id: PRIME_DEV_BRANCH_ID }])).toBe(PRIME_DEV_BRANCH_ID)
+    expect(readBranchId([{ branch_id: null }])).toBeNull()
+    expect(developmentWriteAllowed({ nodeEnv: 'development', branchId: PRIME_DEV_BRANCH_ID, localDatabase: false })).toBe(true)
+    expect(developmentWriteAllowed({ nodeEnv: 'development', branchId: PRODUCTION_BRANCH_ID, localDatabase: false })).toBe(false)
+    expect(developmentWriteAllowed({ nodeEnv: 'development', branchId: null, localDatabase: false })).toBe(false)
+    expect(developmentWriteAllowed({ nodeEnv: 'production', branchId: PRODUCTION_BRANCH_ID, localDatabase: false })).toBe(true)
   })
 })
