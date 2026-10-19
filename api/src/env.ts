@@ -47,6 +47,12 @@ const envSchema = z.object({
   AWEBER_ACCOUNT_ID: z.string().optional(),
   AWEBER_LIST_ID: z.string().optional(),
   AWEBER_SYNC_ENABLED: z.string().optional(),
+  /** Off unless exactly "true". Ignored in production unless PRIME_ALLOW_PRODUCTION is also true. */
+  PRIME_ENABLED: z.string().optional(),
+  PRIME_ALLOW_PRODUCTION: z.string().optional(),
+  PRIME_FOUNDRY_GENERATION_MODEL: z.string().optional(),
+  PRIME_FOUNDRY_EMBEDDING_MODEL: z.string().optional(),
+  PRIME_FOUNDRY_ALLOW_LIVE: z.string().optional(),
 })
 
 export const env = envSchema.parse(process.env)

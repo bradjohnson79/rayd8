@@ -28,6 +28,8 @@ import { seoRoutes } from './routes/seo.js'
 import { settingsRoutes } from './routes/settings.js'
 import { stripeWebhookRoutes } from './routes/stripeWebhook.js'
 import { usageRoutes } from './routes/usage.js'
+import { primeRoutes } from './routes/prime.js'
+import { adminPrimeFoundryRoutes } from './routes/admin/primeFoundry.js'
 
 export function buildServer() {
   const app = Fastify({
@@ -73,6 +75,8 @@ export function buildServer() {
   void app.register(playerRoutes)
   void app.register(referralRoutes)
   void app.register(usageRoutes)
+  void app.register(primeRoutes)
+  void app.register(adminPrimeFoundryRoutes, { prefix: '/api/admin/prime/foundry' })
   void app.register(settingsRoutes)
   void app.register(stripeWebhookRoutes)
   void app.register(seoRoutes, { prefix: '/api/seo' })

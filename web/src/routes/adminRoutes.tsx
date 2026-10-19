@@ -121,6 +121,11 @@ const AdminAffiliatesPage = lazy(() =>
     default: module.AdminAffiliatesPage,
   })),
 )
+const SigilFoundryPage = lazy(() =>
+  import('../pages/admin/SigilFoundryPage').then((module) => ({
+    default: module.SigilFoundryPage,
+  })),
+)
 const AdminSeoReportViewerPage = lazy(() =>
   import('../pages/admin/admin-tools/SeoReportViewer').then((module) => ({
     default: module.AdminSeoReportViewerPage,
@@ -172,6 +177,7 @@ export const adminRoutes: RouteObject = {
             { path: 'messages', element: lazyElement(<AdminMessagesPage />) },
             { path: 'notifications', element: lazyElement(<AdminNotificationsPage />) },
             { path: 'admin-settings', element: lazyElement(<AdminSettingsToolPage />) },
+            { path: 'sigil-foundry', element: lazyElement(<SigilFoundryPage />) },
             { path: 'seo', element: lazyElement(<AdminSeoOverviewPage />) },
             { path: 'seo/audits', element: lazyElement(<AdminSeoAuditResultsPage />) },
             { path: 'seo/preview', element: lazyElement(<AdminSeoOptimizationPreviewPage />) },

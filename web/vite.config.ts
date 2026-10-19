@@ -29,6 +29,7 @@ export default defineConfig({
     'VITE_CLERK_',
     'VITE_SOURCE_OF_TRUTH_',
     'VITE_STRIPE_',
+    'VITE_PRIME_',
   ],
   envDir: '..',
   plugins: [react(), tailwindcss()],

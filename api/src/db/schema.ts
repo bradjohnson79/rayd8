@@ -572,6 +572,126 @@ export const seoReports = pgTable(
   ],
 )
 
+export const primeAssumptionSigils = pgTable(
+  'prime_assumption_sigils',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    publicCode: text('public_code').notNull().unique(),
+    name: text('name').notNull(),
+    domain: text('domain').notNull(),
+    category: text('category').notNull(),
+    description: text('description').notNull().default(''),
+    assumptionStatement: text('assumption_statement').notNull().default(''),
+    primaryKeywords: jsonb('primary_keywords').$type<string[]>().notNull().default([]),
+    secondaryKeywords: jsonb('secondary_keywords').$type<string[]>().notNull().default([]),
+    semanticTags: jsonb('semantic_tags').$type<string[]>().notNull().default([]),
+    synonyms: jsonb('synonyms').$type<string[]>().notNull().default([]),
+    relatedCodes: jsonb('related_codes').$type<string[]>().notNull().default([]),
+    designSpec: jsonb('design_spec').$type<Record<string, unknown>>().notNull().default({}),
+    status: text('status').notNull().default('draft'),
+    publishedVersion: integer('published_version'),
+    embedding: jsonb('embedding').$type<number[]>(),
+    provenance: jsonb('provenance').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('prime_assumption_sigils_public_code_idx').on(table.publicCode),
+    index('prime_assumption_sigils_domain_idx').on(table.domain),
+    index('prime_assumption_sigils_status_idx').on(table.status),
+  ],
+)
+
+export const primeSigilAssets = pgTable(
+  'prime_sigil_assets',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    sigilId: uuid('sigil_id')
+      .notNull()
+      .references(() => primeAssumptionSigils.id),
+    version: integer('version').notNull(),
+    svgHash: text('svg_hash').notNull(),
+    svgText: text('svg_text').notNull(),
+    storageKey: text('storage_key'),
+    width: integer('width').notNull().default(1024),
+    height: integer('height').notNull().default(1024),
+    metrics: jsonb('metrics').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('prime_sigil_assets_sigil_version_idx').on(table.sigilId, table.version),
+  ],
+)
+
+export const primeSigilJobs = pgTable(
+  'prime_sigil_jobs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    idempotencyKey: text('idempotency_key').notNull().unique(),
+    sigilCode: text('sigil_code').notNull(),
+    operation: text('operation').notNull(),
+    status: text('status').notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    lastError: text('last_error'),
+    usage: jsonb('usage').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('prime_sigil_jobs_status_idx').on(table.status)],
+)
+
+export const primeSigilPresets = pgTable(
+  'prime_sigil_presets',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    publicCode: text('public_code').notNull().unique(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    keywords: jsonb('keywords').$type<string[]>().notNull().default([]),
+    sigilCodes: jsonb('sigil_codes').$type<string[]>().notNull().default([]),
+    status: text('status').notNull().default('draft'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+)
+
+export const primeSigilAuditEvents = pgTable(
+  'prime_sigil_audit_events',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    actorId: text('actor_id'),
+    sigilCode: text('sigil_code'),
+    action: text('action').notNull(),
+    detail: jsonb('detail').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('prime_sigil_audit_events_sigil_code_idx').on(table.sigilCode)],
+)
+
+export const primeSessionPrescriptions = pgTable(
+  'prime_session_prescriptions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    name: text('name').notNull(),
+    prescription: jsonb('prescription').$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('prime_session_prescriptions_user_idx').on(table.userId)],
+)
+
+export const primeUserFaces = pgTable('prime_user_faces', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => users.id),
+  avatar: text('avatar').notNull(),
+  storageKey: text('storage_key').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
 export const seoAudits = pgTable(
   'seo_audits',
   {

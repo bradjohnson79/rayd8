@@ -64,6 +64,11 @@ const HamsaRoutePage = lazy(() =>
 const AmritaRoutePage = lazy(() =>
   import('../features/amrita').then((module) => ({ default: module.AmritaRoutePage })),
 )
+const PrimeSessionPage = lazy(() =>
+  import('../features/prime/PrimeSessionPage').then((module) => ({
+    default: module.PrimeSessionPage,
+  })),
+)
 const SessionAppShell = lazy(() =>
   import('../components/SessionAppShell').then((module) => ({
     default: module.SessionAppShell,
@@ -155,6 +160,7 @@ export const router = createBrowserRouter([
             ],
           },
           { path: 'amrita-dashboard', element: lazyElement(<AmritaRoutePage />) },
+          { path: 'prime', element: lazyElement(<PrimeSessionPage />) },
           { path: 'amrita', element: <Navigate replace to="/amrita-dashboard" /> },
         ],
       },

@@ -1,5 +1,6 @@
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { ADMIN_GLOBAL_PLAYERS } from '../features/admin/adminGlobalPlayers'
+import { isPrimeClientEnabled } from '../features/prime/primeFlag'
 
 interface AdminSidebarProps {
   onClose: () => void
@@ -13,6 +14,7 @@ const mainPlatformItems = [
 ]
 
 const adminItems = [
+  ...(isPrimeClientEnabled() ? [{ label: 'Sigil Foundry', to: '/admin/sigil-foundry' }] : []),
   { label: 'SEO & Growth', to: '/admin/seo' },
   { label: 'Affiliates', to: '/admin/affiliates' },
   { label: 'Orders', to: '/admin/orders' },
@@ -60,6 +62,7 @@ function SidebarSection({
               onClick={onClose}
               to={item.to}
             >
+              {item.label === 'Sigil Foundry' ? <span aria-hidden="true">◇ </span> : null}
               {item.label}
             </NavLink>
           </li>
