@@ -126,6 +126,11 @@ const SigilFoundryPage = lazy(() =>
     default: module.SigilFoundryPage,
   })),
 )
+const PrimeSessionPage = lazy(() =>
+  import('../features/prime/PrimeSessionPage').then((module) => ({
+    default: module.PrimeSessionPage,
+  })),
+)
 const AdminSeoReportViewerPage = lazy(() =>
   import('../pages/admin/admin-tools/SeoReportViewer').then((module) => ({
     default: module.AdminSeoReportViewerPage,
@@ -162,6 +167,7 @@ export const adminRoutes: RouteObject = {
             { path: 'regen', element: lazyElement(<AdminRegenPage />) },
             { path: 'hamsa', element: lazyElement(<AdminHamsaPage />) },
             { path: 'amrita', element: lazyElement(<AdminAmritaPage />) },
+            { path: 'prime', element: lazyElement(<PrimeSessionPage />) },
             { path: 'global-players', element: lazyElement(<AdminGlobalPlayersPage />) },
             {
               path: 'global-players/:playerId',

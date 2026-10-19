@@ -98,7 +98,7 @@ export function HomunculusStage({
 
   return (
     <div
-      className={`pointer-events-none absolute inset-x-0 bottom-[24%] top-[26%] flex items-center justify-center max-md:bottom-[20%] max-md:top-[22%] ${placing ? 'z-[28]' : 'z-10'}`}
+      className={`pointer-events-none absolute inset-x-[24%] bottom-[24%] top-[28%] flex items-center justify-center ${placing ? 'z-[28]' : 'z-10'}`}
     >
       <div className="relative aspect-[9/16] h-full">
         <img

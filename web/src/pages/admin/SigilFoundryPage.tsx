@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react'
 import { useAuth } from '@clerk/react'
 import { PILOT_SIGILS, renderPilotSigil, type SigilStatus } from '../../../../api/src/modules/prime/core/catalog.ts'
-import { DOMAIN_TARGETS, FULL_CATALOG_TARGET, validateFullCatalogCounts } from '../../../../api/src/modules/prime/core/manifest.ts'
+import { DOMAIN_TARGETS } from '../../../../api/src/modules/prime/core/manifest.ts'
+import { catalogCompleteness, CATALOG_APPROVAL, proposedCatalog } from '../../../../api/src/modules/prime/core/proposedCatalog.ts'
 import { ASSUMPTION_PRESETS } from '../../../../api/src/modules/prime/core/presets.ts'
 import { detectDomains, retrieveSigils } from '../../../../api/src/modules/prime/core/retrieval.ts'
 import { isPrimeClientEnabled } from '../../features/prime/primeFlag'
 import { apiRequest } from '../../services/api'
 
-const TABS = ['Overview', 'Library', 'Generate', 'Review', 'Presets', 'AI Search', 'Settings'] as const
+const TABS = ['Overview', 'Library', 'Generate', 'Batches', 'Review', 'Presets', 'AI Search', 'Proposal', 'Settings'] as const
 
 export function SigilFoundryPage() {
   const { getToken } = useAuth()
@@ -17,7 +18,8 @@ export function SigilFoundryPage() {
   const [intention, setIntention] = useState('confidence, financial stability, happiness, and physical energy')
   const [notice, setNotice] = useState('Pilot catalog is local. Review actions use the API when Prime is enabled there.')
   const rendered = useMemo(() => PILOT_SIGILS.map((sigil) => ({ sigil, art: renderPilotSigil(sigil) })), [])
-  const catalogIssues = validateFullCatalogCounts(PILOT_SIGILS)
+  const catalog = catalogCompleteness()
+  const catalogIssues = catalog.approval === CATALOG_APPROVAL ? [`Catalog approval is ${CATALOG_APPROVAL}. Image generation stays closed.`] : []
 
   if (!isPrimeClientEnabled()) {
     return <p className="text-sm text-white/70">Sigil Foundry is disabled.</p>
@@ -70,18 +72,16 @@ export function SigilFoundryPage() {
           </article>
           <article className="rounded-3xl border border-white/10 p-4">
             <p className="text-xs uppercase tracking-[0.16em] text-white/50">Full catalog</p>
-            <p className="mt-2 text-3xl">{FULL_CATALOG_TARGET}</p>
-            <p className="text-xs text-white/50">Closed until a reviewed name list exists.</p>
+            <p className="mt-2 text-3xl">{catalog.total}</p>
+            <p className="text-xs text-white/50">Approval pending. Images stay closed.</p>
           </article>
           {Object.entries(DOMAIN_TARGETS).map(([domain, count]) => (
             <article className="rounded-3xl border border-white/10 p-4" key={domain}>
               <p className="text-xs uppercase tracking-[0.16em] text-white/50">{domain}</p>
-              <p className="mt-2 text-3xl">{count}</p>
+              <p className="mt-2 text-3xl">{catalog.counts[domain as keyof typeof catalog.counts]} / {count}</p>
             </article>
           ))}
-          <p className="md:col-span-4 text-sm text-amber-100/80">
-            {catalogIssues[0]?.message ?? 'Catalog counts match.'}
-          </p>
+          <p className="md:col-span-4 text-sm text-amber-100/80">{catalogIssues[0]}</p>
         </div>
       ) : null}
 
@@ -138,7 +138,7 @@ export function SigilFoundryPage() {
       {tab === 'Generate' ? (
         <div className="space-y-3">
           <p className="text-sm text-white/70">
-            Generate is capped at the 12 pilot sigils. Bulk generation of 374 stays closed.
+            Pilot jobs stay capped at 12. A Foundry batch accepts 1–50, and live image calls stay off.
           </p>
           <button
             className="rounded-full bg-white px-4 py-2 text-sm text-black"
@@ -162,7 +162,51 @@ export function SigilFoundryPage() {
         </div>
       ) : null}
 
-      {tab === 'Presets' ? (
+      {tab === 'Batches' ? (
+        <div className="space-y-3">
+          <p className="text-sm text-white/70">
+            SVG batches rasterize a transparent PNG for review. Image mode asks for a cost confirmation and does not call OpenAI.
+          </p>
+          {[10, 25, 50].map((quantity) => (
+            <button
+              className="mr-2 rounded-full bg-white/15 px-4 py-2 text-sm"
+              key={quantity}
+              onClick={() =>
+                void post('/api/admin/prime/foundry/batches', {
+                  action: 'create',
+                  mode: 'svg',
+                  quantity,
+                  idempotencyKey: `proposed-svg-${quantity}`,
+                  codes: proposedCatalog()
+                    .filter((entry) => entry.conceptStatus === 'draft')
+                    .slice(0, quantity)
+                    .map((entry) => entry.publicCode),
+                  estimatedUnitUsd: null,
+                })
+              }
+              type="button"
+            >
+              Preset {quantity}
+            </button>
+          ))}
+          <button className="rounded-full bg-white px-4 py-2 text-sm text-black" onClick={() => void post('/api/admin/prime/foundry/batches', { action: 'run' })} type="button">
+            Run one item
+          </button>
+        </div>
+      ) : null}
+
+      {tab === 'Proposal' ? (
+        <div className="space-y-3">
+          <p className="text-sm text-white/70">Dev harness. This inspects a proposal and does not apply, save, or publish it. The model call is mocked.</p>
+          <button
+            className="rounded-full bg-white px-4 py-2 text-sm text-black"
+            onClick={() => void post('/v1/prime/agent/propose', { intention })}
+            type="button"
+          >
+            Propose
+          </button>
+        </div>
+      ) : null}
         <div className="grid gap-3 md:grid-cols-2">
           {ASSUMPTION_PRESETS.map((preset) => (
             <article className="rounded-3xl border border-white/10 p-4" key={preset.publicCode}>
@@ -196,7 +240,8 @@ export function SigilFoundryPage() {
       {tab === 'Settings' ? (
         <div className="max-w-xl space-y-2 text-sm text-white/75">
           <p>Models are read from PRIME_FOUNDRY_GENERATION_MODEL and PRIME_FOUNDRY_EMBEDDING_MODEL on the server.</p>
-          <p>Live OpenAI calls stay off unless PRIME_FOUNDRY_ALLOW_LIVE is true. The pilot renderer does not need an image model.</p>
+          <p>Live OpenAI image calls stay off. The displayed image rate, when an administrator sets one, is an estimate.</p>
+          <p>Approve and Publish are separate. A failed transparency check cannot be published.</p>
           <p>Draft SVG is not returned by the session sigil route. That route lists published records only.</p>
           <p>Local face and sigil bytes stay out of production. The asset driver refuses NODE_ENV=production.</p>
         </div>

@@ -37,4 +37,10 @@ describe('mediaController forceReload', () => {
     assert.match(engine, /recoveryAction: 'restart_playback'/)
     assert.match(engine, /recoveryAction: 'reload_session'/)
   })
+
+  it('Amrita audio uses native HLS only when canPlayType is probably', () => {
+    const source = readFileSync(path.join(root, 'public/amrita_app/audio-layer.js'), 'utf8')
+    assert.match(source, /canPlayType\('application\/vnd\.apple\.mpegurl'\) === 'probably'/)
+    assert.doesNotMatch(source, /if \(audioElement\.canPlayType\('application\/vnd\.apple\.mpegurl'\)\)/)
+  })
 })

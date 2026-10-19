@@ -1,6 +1,6 @@
 import { RedirectToSignIn, useAuth } from '@clerk/react'
 import Hls from 'hls.js'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createDefaultPrescription, primePrescriptionSchema, type PrimePrescription } from '../../../../api/src/modules/prime/core/prescription.ts'
 import { apiRequest } from '../../services/api'
@@ -10,6 +10,8 @@ import { AssumptionFrames } from './layers/AssumptionFrames'
 import { CymaticsCanvas } from './layers/CymaticsCanvas'
 import { FibonacciCanvas } from './layers/FibonacciCanvas'
 import { HexGlyphCanvas } from './layers/HexGlyphCanvas'
+import { PrimeLandscapeLock } from './PrimeLandscapeLock'
+import { PrimeRuntimeChrome } from './PrimeRuntimeChrome'
 import { PrimeControlPanel, type PublishedSigil, type SavedSessionSummary } from './PrimeControlPanel'
 import { withStoredFaceFrames, writeStoredFaceFrames } from './faceFrames'
 import { isPrimeClientEnabled } from './primeFlag'
@@ -35,6 +37,8 @@ function formatClock(elapsedMs: number) {
 }
 
 export function PrimeSessionPage() {
+  const navigate = useNavigate()
+  const adminPreview = useLocation().pathname === '/admin/prime'
   const { getToken, isLoaded, isSignedIn } = useAuth()
   const clock = useSessionClock(devElapsedMs())
   const audio = useRef<PrimeSpatialAudioEngine | null>(null)
@@ -43,7 +47,7 @@ export function PrimeSessionPage() {
   const [applied, setApplied] = useState<PrimePrescription>(initial)
   const [draft, setDraft] = useState<PrimePrescription>(initial)
   const [faceUrl, setFaceUrl] = useState<string | null>(null)
-  const [panelOpen, setPanelOpen] = useState(true)
+  const [panelOpen, setPanelOpen] = useState(false)
   const [placingFace, setPlacingFace] = useState(false)
   const [notice, setNotice] = useState('Edit the draft, then apply it to the session.')
   const [saved, setSaved] = useState<SavedSessionSummary[]>([])
@@ -121,7 +125,7 @@ export function PrimeSessionPage() {
     }
   }
 
-  if (!isPrimeClientEnabled()) {
+  if (!isPrimeClientEnabled() && !adminPreview) {
     return <Navigate replace to="/" />
   }
 
@@ -243,11 +247,11 @@ export function PrimeSessionPage() {
   const figure = placingFace ? draft : applied
 
   return (
-    <div className="relative flex min-h-screen bg-[#070b10] text-white">
+    <PrimeLandscapeLock>
+    <div className="relative flex h-full min-h-0 w-full bg-[#070b10] text-white">
       <PrimeControlPanel
         dirty={dirty}
         draft={draft}
-        faceUrl={faceUrl}
         notice={notice}
         onPlacingFace={(placing) => {
           setPlacingFace(placing)
@@ -300,7 +304,13 @@ export function PrimeSessionPage() {
         open={panelOpen}
         saved={saved}
       />
-      <main className="relative min-h-screen min-w-0 flex-1 overflow-hidden">
+      <div className="flex h-full min-h-0 min-w-0 flex-1 items-center justify-center" style={{ containerType: 'size' }}>
+        <main
+          className="relative overflow-hidden"
+          data-aspect="16/9"
+          data-testid="prime-stage"
+          style={{ aspectRatio: '16 / 9', containerType: 'size', width: 'min(100cqw, calc(100cqh * 16 / 9))' }}
+        >
         <AuroraLayer enabled={applied.aurora.enabled} reducedMotion={reducedMotion} />
         <HexGlyphCanvas elapsedMs={clock.elapsed} prescription={applied} reducedMotion={reducedMotion} />
         <FibonacciCanvas elapsedMs={clock.elapsed} prescription={applied} reducedMotion={reducedMotion} />
@@ -327,29 +337,43 @@ export function PrimeSessionPage() {
           placing={placingFace}
           scale={figure.homunculus.scale}
         />
-        <AssumptionFrames elapsedMs={clock.elapsed} prescription={applied} />
+        <AssumptionFrames
+          elapsedMs={clock.elapsed}
+          faceFrame={figure.homunculus.faces[figure.homunculus.avatar].frame}
+          prescription={applied}
+        />
         <PerimeterGlyphs prescription={applied} />
         <ChargingBorder elapsedMs={clock.elapsed} prescription={applied} />
-        <div className="absolute bottom-4 right-4 z-40 flex items-center gap-2">
-          <button className="rounded-full bg-white px-4 py-2 text-sm text-black" onClick={() => void togglePlayback()} type="button">
-            {!clock.running ? 'Start' : clock.paused ? 'Resume' : 'Pause'}
-          </button>
-          <button
-            className="rounded-full bg-white/15 px-4 py-2 text-sm"
-            onClick={() => {
-              music.current?.destroy()
-              music.current = null
-              audio.current?.stop()
-              clock.end()
-              setNotice('Audio graph closed.')
-            }}
-            type="button"
-          >
-            End
-          </button>
-          <span className="text-sm tabular-nums">{formatClock(clock.elapsed)}</span>
-        </div>
       </main>
+      </div>
+      <PrimeRuntimeChrome
+        elapsedLabel={formatClock(clock.elapsed)}
+        onExit={() => {
+          music.current?.destroy()
+          music.current = null
+          audio.current?.stop()
+          clock.end()
+          navigate('/dashboard')
+        }}
+        onPatch={(recipe) => {
+          const parsed = primePrescriptionSchema.safeParse(recipe)
+          if (!parsed.success) {
+            return
+          }
+          setApplied(parsed.data)
+          setDraft(parsed.data)
+        }}
+        onPause={() => void togglePlayback()}
+        onPlaceFace={setPlacingFace}
+        onResume={() => void togglePlayback()}
+        onStart={() => void togglePlayback()}
+        onTogglePanel={() => setPanelOpen((open) => !open)}
+        paused={clock.paused}
+        placingFace={placingFace}
+        prescription={applied}
+        running={clock.running}
+      />
     </div>
+    </PrimeLandscapeLock>
   )
 }

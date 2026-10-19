@@ -28,6 +28,18 @@ export interface PublishedSigil {
   keywords: string[]
 }
 
+function DrawerIcon({ open }: { open: boolean }) {
+  return (
+    <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24">
+      <rect height="16" rx="2" stroke="currentColor" strokeWidth="1.5" width="18" x="3" y="4" />
+      <path d={open ? 'M4 5h8v14H4z' : 'M4 5h4.5v14H4z'} fill="currentColor" />
+      {open ? null : (
+        <path d="M12 9h6M12 12h6M12 15h4" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" />
+      )}
+    </svg>
+  )
+}
+
 export function PrimeControlPanel({
   open,
   onToggle,
@@ -40,7 +52,6 @@ export function PrimeControlPanel({
   onSave,
   saved,
   onLoad,
-  faceUrl,
   onFace,
   placingFace,
   onPlacingFace,
@@ -58,7 +69,6 @@ export function PrimeControlPanel({
   onSave: () => void
   saved: SavedSessionSummary[]
   onLoad: (id: string) => void
-  faceUrl: string | null
   onFace: (value: string | null) => void
   placingFace: boolean
   onPlacingFace: (placing: boolean) => void
@@ -67,16 +77,19 @@ export function PrimeControlPanel({
 }) {
   return (
     <>
+      {open ? (
       <button
         aria-expanded={open}
-        className="absolute left-4 top-4 z-50 rounded-full border border-white/20 bg-black/70 px-3 py-2 text-xs uppercase tracking-[0.16em] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        aria-label="Hide panel"
+        className="absolute left-3 top-3 z-50 grid h-9 w-9 place-items-center rounded-full border border-white/20 bg-black/70 text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         onClick={onToggle}
         type="button"
       >
-        {open ? 'Hide panel' : 'Controls'}
+        <DrawerIcon open={open} />
       </button>
+      ) : null}
       {open ? (
-        <aside className="absolute inset-y-0 left-0 z-40 w-[min(100%,22rem)] overflow-y-auto border-r border-white/10 bg-[#070b10]/95 p-4 pt-16 text-sm text-white md:static md:h-screen md:shrink-0">
+        <aside className="absolute inset-y-0 left-0 z-40 w-[min(100%,22rem)] overflow-y-auto border-r border-white/10 bg-[#070b10]/95 p-4 pt-16 text-sm text-white md:static md:h-full md:shrink-0">
           <h1 className="text-xs uppercase tracking-[0.22em] text-white/60">Prime</h1>
           <p className="mt-2 text-xs text-white/70" role="status">
             {notice}
@@ -95,7 +108,6 @@ export function PrimeControlPanel({
           <SessionSection draft={draft} onDraft={onDraft} onLoad={onLoad} saved={saved} />
           <HomunculusSection
             draft={draft}
-            faceUrl={faceUrl}
             onDraft={onDraft}
             onFace={onFace}
             onPlacingFace={onPlacingFace}
@@ -259,7 +271,6 @@ function SessionSection({
 function HomunculusSection({
   draft,
   onDraft,
-  faceUrl,
   onFace,
   placingFace,
   onPlacingFace,
@@ -267,7 +278,6 @@ function HomunculusSection({
 }: {
   draft: PrimePrescription
   onDraft: (recipe: PrimePrescription) => void
-  faceUrl: string | null
   onFace: (value: string | null) => void
   placingFace: boolean
   onPlacingFace: (placing: boolean) => void

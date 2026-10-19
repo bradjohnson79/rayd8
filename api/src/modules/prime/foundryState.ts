@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { PILOT_SIGILS, renderPilotSigil, type PilotSigil, type SigilStatus } from './core/catalog.js'
+import { claimLanguageIssues, PILOT_SIGILS, renderPilotSigil, type PilotSigil, type SigilStatus } from './core/catalog.js'
 import {
   cancelPending,
   completeJob,
@@ -28,6 +28,8 @@ interface AssetVersion {
   version: number
   svg: string
   hash: string
+  pngKey?: string | null
+  transparencyOk?: boolean
 }
 
 interface StoredSigil extends PilotSigil {
@@ -102,6 +104,10 @@ export function reviewSigil(input: {
 
   if (input.status === 'published' && sigil.status !== 'approved' && sigil.status !== 'published') {
     return { error: 'Only an approved sigil can be published.' as const }
+  }
+  const latest = sigil.versions.at(-1)
+  if (input.status === 'published' && latest?.transparencyOk === false) {
+    return { error: 'A failed transparency check cannot be published.' as const }
   }
 
   const previous = sigil.status
@@ -218,6 +224,33 @@ export function listFoundryAudits() {
   return audits
 }
 
+export function appendAssetVersion(input: {
+  publicCode: string
+  svg: string
+  hash: string
+  pngKey: string
+  transparencyOk: boolean
+}) {
+  const sigil = sigils.find((entry) => entry.publicCode === input.publicCode)
+  if (!sigil) {
+    return null
+  }
+  const version = (sigil.versions.at(-1)?.version ?? 0) + 1
+  sigil.versions.push({
+    version,
+    svg: input.svg,
+    hash: input.hash,
+    pngKey: input.pngKey,
+    transparencyOk: input.transparencyOk,
+  })
+  if (!input.transparencyOk) {
+    sigil.status = 'generation_failed'
+  } else if (sigil.status === 'draft' || sigil.status === 'published' || sigil.status === 'approved') {
+    sigil.status = 'pending_review'
+  }
+  return { version, previousKept: sigil.versions.length > 1 }
+}
+
 export function updateFoundryMetadata(input: {
   publicCode: string
   description?: string
@@ -230,6 +263,10 @@ export function updateFoundryMetadata(input: {
     return null
   }
 
+  const claims = claimLanguageIssues(`${input.description ?? ''} ${input.assumptionStatement ?? ''}`)
+  if (claims.length > 0) {
+    return { error: 'Metadata cannot make a medical-efficacy claim.' as const }
+  }
   if (input.description !== undefined) {
     sigil.description = input.description
   }

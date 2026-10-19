@@ -1,8 +1,17 @@
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+const webRoot = path.dirname(fileURLToPath(import.meta.url))
+
 export default defineConfig({
+  resolve: {
+    alias: {
+      zod: path.resolve(webRoot, 'node_modules/zod'),
+    },
+  },
   build: {
     chunkSizeWarningLimit: 800,
     minify: 'esbuild',

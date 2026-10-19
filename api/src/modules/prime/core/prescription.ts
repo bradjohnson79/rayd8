@@ -66,14 +66,13 @@ export const primePrescriptionSchema = z.object({
     })
     .default({ avatar: 'male', ...defaultFacePlacement })
     .transform((value) => {
-      const current = { scale: value.scale, offsetX: value.offsetX, offsetY: value.offsetY }
       const placed = (avatar: 'male' | 'female') => {
-        const face = value.faces?.[avatar] ?? current
+        const face = value.faces?.[avatar]
         return {
-          scale: face.scale,
-          offsetX: face.offsetX,
-          offsetY: face.offsetY,
-          frame: face.frame ?? { ...DEFAULT_FACE_FRAMES[avatar] },
+          scale: face?.scale ?? value.scale,
+          offsetX: face?.offsetX ?? value.offsetX,
+          offsetY: face?.offsetY ?? value.offsetY,
+          frame: face?.frame ?? { ...DEFAULT_FACE_FRAMES[avatar] },
         }
       }
       const faces = { male: placed('male'), female: placed('female') }

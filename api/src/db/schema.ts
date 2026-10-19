@@ -589,6 +589,7 @@ export const primeAssumptionSigils = pgTable(
     relatedCodes: jsonb('related_codes').$type<string[]>().notNull().default([]),
     designSpec: jsonb('design_spec').$type<Record<string, unknown>>().notNull().default({}),
     status: text('status').notNull().default('draft'),
+    conceptStatus: text('concept_status').notNull().default('draft'),
     publishedVersion: integer('published_version'),
     embedding: jsonb('embedding').$type<number[]>(),
     provenance: jsonb('provenance').$type<Record<string, unknown>>().notNull().default({}),
@@ -613,6 +614,9 @@ export const primeSigilAssets = pgTable(
     svgHash: text('svg_hash').notNull(),
     svgText: text('svg_text').notNull(),
     storageKey: text('storage_key'),
+    pngStorageKey: text('png_storage_key'),
+    webpStorageKey: text('webp_storage_key'),
+    transparencyReport: jsonb('transparency_report').$type<Record<string, unknown>>().notNull().default({}),
     width: integer('width').notNull().default(1024),
     height: integer('height').notNull().default(1024),
     metrics: jsonb('metrics').$type<Record<string, unknown>>().notNull().default({}),
@@ -690,6 +694,28 @@ export const primeUserFaces = pgTable('prime_user_faces', {
   avatar: text('avatar').notNull(),
   storageKey: text('storage_key').notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const primeSigilBatches = pgTable('prime_sigil_batches', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  idempotencyKey: text('idempotency_key').notNull().unique(),
+  quantity: integer('quantity').notNull(),
+  mode: text('mode').notNull(),
+  status: text('status').notNull().default('queued'),
+  estimatedUnitUsd: doublePrecision('estimated_unit_usd'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const primeSigilBatchItems = pgTable('prime_sigil_batch_items', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  batchId: uuid('batch_id')
+    .notNull()
+    .references(() => primeSigilBatches.id),
+  sigilCode: text('sigil_code').notNull(),
+  status: text('status').notNull().default('queued'),
+  error: text('error'),
+  version: integer('version'),
+  transparencyOk: boolean('transparency_ok'),
 })
 
 export const seoAudits = pgTable(

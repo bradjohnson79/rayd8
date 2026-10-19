@@ -4,6 +4,7 @@ import { SHARED_AUDIO_ASSET_IDS } from '../config/rayd8Expansion.js'
 import { sendAuthRequired } from '../http/errors.js'
 import { getMuxPlaybackToken } from '../services/admin/muxAdmin.js'
 import { composePrescription } from '../modules/prime/core/agent.js'
+import { allowProposalRequest, proposeFromTools, PRIME_AGENT_MODEL } from '../modules/prime/core/propose.js'
 import { createDefaultPrescription, primePrescriptionSchema } from '../modules/prime/core/prescription.js'
 import { deletePrimeAsset, readPrimeAsset, writePrimeAsset } from '../modules/prime/assetStore.js'
 import { publishedFoundrySigils, searchFoundry } from '../modules/prime/foundryState.js'
@@ -194,6 +195,46 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(422).send({ error: 'No valid prescription could be composed.', missing: result.missing })
     }
     return { ...result, prescription: primePrescriptionSchema.parse(result.prescription) }
+  })
+
+  app.post('/v1/prime/agent/propose', async (request, reply) => {
+    if (!primeIsOpen()) {
+      return rejectPrimeDisabled(reply)
+    }
+    const userId = requireUser(request, reply)
+    if (!userId) {
+      return
+    }
+    if (!allowProposalRequest(userId)) {
+      return reply.code(429).send({ error: 'Prime proposal rate limit reached.' })
+    }
+    const body = z
+      .object({
+        intention: z.string().trim().min(3).max(500),
+        draft: z
+          .object({
+            explanation: z.string().max(800).optional(),
+            durationMinutes: z.number().int().min(5).max(120).optional(),
+            rotationSeconds: z.union([z.literal(15), z.literal(30), z.literal(60), z.literal(90)]).optional(),
+            musicId: z.string().max(120).nullable().optional(),
+            playlists: primePrescriptionSchema.shape.playlists.optional(),
+          })
+          .optional(),
+      })
+      .parse(request.body)
+    const proposal = proposeFromTools({
+      intention: body.intention,
+      catalog: publishedFoundrySigils().map((sigil) => ({ ...sigil, status: 'published' as const })),
+      musicIds: SHARED_AUDIO_ASSET_IDS,
+      draft: body.draft,
+      modelUsed: false,
+    })
+    return {
+      ...proposal,
+      modelName: PRIME_AGENT_MODEL,
+      liveCall: false,
+      note: 'Mocked tool proposal. A live gpt-5-mini call stays off until it is authorized.',
+    }
   })
 
   app.post('/v1/prime/faces', async (request, reply) => {

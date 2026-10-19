@@ -1,8 +1,16 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
 import { requireAdminAccess } from '../../plugins/adminAuth.js'
-import { DOMAIN_TARGETS, FULL_CATALOG_TARGET, validateFullCatalogCounts, validateSigilManifest } from '../../modules/prime/core/manifest.js'
+import { DOMAIN_TARGETS, FULL_CATALOG_TARGET, validateSigilManifest } from '../../modules/prime/core/manifest.js'
 import { PILOT_SIGILS } from '../../modules/prime/core/catalog.js'
+import { catalogCompleteness } from '../../modules/prime/core/proposedCatalog.js'
+import {
+  cancelFoundryBatch,
+  listFoundryBatches,
+  retryFoundryBatch,
+  runNextFoundryBatchItem,
+  submitFoundryBatch,
+} from '../../modules/prime/foundryBatchStore.js'
 import {
   cancelFoundryJobs,
   enqueueFoundryJobs,
@@ -30,13 +38,20 @@ export const adminPrimeFoundryRoutes: FastifyPluginAsync = async (app) => {
     return requireAdminAccess(request, reply)
   })
 
-  app.get('/overview', async () => ({
-    pilotCount: PILOT_SIGILS.length,
-    fullCatalogTarget: FULL_CATALOG_TARGET,
-    domainTargets: DOMAIN_TARGETS,
-    bulkGenerationOpen: validateFullCatalogCounts(PILOT_SIGILS).length === 0,
-    manifestIssues: validateSigilManifest(PILOT_SIGILS),
-  }))
+  app.get('/overview', async () => {
+    const catalog = catalogCompleteness()
+    return {
+      pilotCount: PILOT_SIGILS.length,
+      fullCatalogTarget: FULL_CATALOG_TARGET,
+      domainTargets: DOMAIN_TARGETS,
+      proposedCounts: catalog.counts,
+      proposedTotal: catalog.total,
+      catalogApproval: catalog.approval,
+      bulkGenerationOpen: false,
+      imageGenerationOpen: catalog.imageGenerationOpen,
+      manifestIssues: validateSigilManifest(PILOT_SIGILS),
+    }
+  })
 
   app.get('/sigils', async () => ({ sigils: listFoundrySigils() }))
 
@@ -100,6 +115,7 @@ export const adminPrimeFoundryRoutes: FastifyPluginAsync = async (app) => {
       .object({
         intention: z.string().min(3).max(500),
         threshold: z.number().min(0).max(1).default(0.15),
+        includeUnpublished: z.boolean().default(false),
         limits: z
           .object({
             physical: z.number().int().min(0).max(4).optional(),
@@ -118,8 +134,47 @@ export const adminPrimeFoundryRoutes: FastifyPluginAsync = async (app) => {
         intention: body.intention,
         threshold: body.threshold,
         limits: body.limits,
-        includeUnpublished: true,
+        includeUnpublished: body.includeUnpublished,
       }),
     }
+  })
+
+  app.post('/batches', async (request) => {
+    const body = z
+      .object({
+        action: z.enum(['create', 'run', 'cancel', 'retry']).default('create'),
+        idempotencyKey: z.string().min(8).max(80).optional(),
+        quantity: z.number().int().min(1).max(50).optional(),
+        mode: z.enum(['svg', 'image']).optional(),
+        codes: z.array(z.string()).max(50).optional(),
+        spendConfirmed: z.boolean().optional(),
+        estimatedUnitUsd: z.number().positive().nullable().optional(),
+        batchId: z.string().optional(),
+      })
+      .parse(request.body)
+
+    if (body.action === 'run') {
+      return { item: runNextFoundryBatchItem(), batches: listFoundryBatches() }
+    }
+    if (body.action === 'cancel' && body.batchId) {
+      return { batch: cancelFoundryBatch(body.batchId), batches: listFoundryBatches() }
+    }
+    if (body.action === 'retry' && body.batchId) {
+      return { batch: retryFoundryBatch(body.batchId), batches: listFoundryBatches() }
+    }
+
+    if (!body.idempotencyKey) {
+      return { batch: null, error: 'An idempotency key is required.', liveImageCall: false }
+    }
+    const created = submitFoundryBatch({
+      idempotencyKey: body.idempotencyKey,
+      quantity: body.quantity ?? 1,
+      mode: body.mode ?? 'svg',
+      codes: body.codes ?? [],
+      spendConfirmed: body.spendConfirmed ?? false,
+      liveImageAuthorized: false,
+      estimatedUnitUsd: body.estimatedUnitUsd ?? null,
+    })
+    return { ...created, batches: listFoundryBatches(), liveImageCall: false }
   })
 }

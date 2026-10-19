@@ -100,8 +100,7 @@ export function DashboardShell({
     presentation === 'immersive' && location.pathname === '/dashboard'
   const resolvedMenuButtonLabel = isSidebarOpen ? 'Close navigation' : menuButtonLabel
   const showImmersiveMenuButton = shellMode === 'drawer' && !isSessionActive
-  const showPerfSnapshot =
-    import.meta.env.DEV || user.role === 'admin'
+  const showPerfSnapshot = location.pathname === '/admin'
 
   return (
     <Rayd8Background
