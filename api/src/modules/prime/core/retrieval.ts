@@ -19,10 +19,22 @@ export interface RetrievalHit {
 }
 
 const DOMAIN_HINTS: Array<{ domain: SigilDomain; words: string[] }> = [
-  { domain: 'physical', words: ['body', 'energy', 'heart', 'physical', 'vitality', 'health'] },
-  { domain: 'emotional', words: ['emotion', 'happy', 'happiness', 'peace', 'love', 'joy', 'calm'] },
-  { domain: 'mental', words: ['mind', 'clarity', 'focus', 'confidence', 'mastery', 'thought'] },
-  { domain: 'causal', words: ['money', 'wealth', 'prosperity', 'stability', 'financial', 'abundance', 'harmony'] },
+  {
+    domain: 'physical',
+    words: ['body', 'energy', 'heart', 'physical', 'vitality', 'health', 'strength', 'comfort', 'relaxation', 'rejuvenation'],
+  },
+  {
+    domain: 'emotional',
+    words: ['emotion', 'emotional', 'happy', 'happiness', 'peace', 'love', 'joy', 'calm', 'gratitude', 'compassion', 'confidence', 'balance'],
+  },
+  {
+    domain: 'mental',
+    words: ['mind', 'mental', 'clarity', 'focus', 'confidence', 'mastery', 'thought', 'concentration', 'creativity', 'discipline', 'insight'],
+  },
+  {
+    domain: 'causal',
+    words: ['money', 'wealth', 'prosperity', 'stability', 'financial', 'abundance', 'harmony', 'opportunity', 'purpose', 'togetherness', 'love'],
+  },
 ]
 
 export function tokenize(value: string) {
@@ -77,11 +89,13 @@ function searchableText(sigil: PilotSigil) {
   ].join(' ')
 }
 
-export function detectDomains(intention: string) {
+export function explicitDomains(intention: string) {
   const tokens = new Set(tokenize(intention))
-  const domains = DOMAIN_HINTS.filter((hint) => hint.words.some((word) => tokens.has(word))).map(
-    (hint) => hint.domain,
-  )
+  return DOMAIN_HINTS.filter((hint) => hint.words.some((word) => tokens.has(word))).map((hint) => hint.domain)
+}
+
+export function detectDomains(intention: string) {
+  const domains = explicitDomains(intention)
   return domains.length > 0 ? domains : (['physical', 'emotional', 'mental', 'causal'] as SigilDomain[])
 }
 
@@ -104,7 +118,8 @@ export function retrieveSigils(catalog: PilotSigil[], query: RetrievalQuery): Re
     const keywordScore = tokens.length === 0 ? 0 : matched.length / tokens.length
     const semantic = cosineSimilarity(queryVector, hashEmbedding(searchableText(sigil)))
     const domainBoost = domains.includes(sigil.domain) ? 0.15 : 0
-    const score = Math.min(1, keywordScore * 0.6 + Math.max(0, semantic) * 0.25 + domainBoost)
+    const exactKeyword = sigil.primaryKeywords.some((word) => tokens.includes(word.toLowerCase()))
+    const score = Math.min(1, keywordScore * 0.6 + Math.max(0, semantic) * 0.25 + domainBoost + (exactKeyword ? 0.4 : 0))
 
     if (score < query.threshold && matched.length === 0) {
       continue

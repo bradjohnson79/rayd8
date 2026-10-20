@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { outlinePx } from '../../../../../api/src/modules/prime/core/amplification.ts'
+import { borderPresentation } from '../../../../../api/src/modules/prime/core/borderEffect.ts'
+import { rgbCss } from '../../../../../api/src/modules/prime/core/palette.ts'
 import { playlistIndex, slotOpacity } from '../../../../../api/src/modules/prime/core/rotation.ts'
 import { renderPilotSigil } from '../../../../../api/src/modules/prime/core/catalog.ts'
 import { renderContouredSigil } from '../../../../../api/src/modules/prime/core/svg.ts'
@@ -29,9 +31,13 @@ const FACE_LINK: Record<Domain, { from: Corner; to: Corner }> = {
   emotional: { from: 'tl', to: 'br' },
 }
 
-function cornerPoint(rect: DOMRect, stage: DOMRect, corner: Corner) {
+function cornerPoint(rect: DOMRect, stage: DOMRect, corner: Corner, hex: boolean) {
   const x = corner === 'tl' || corner === 'bl' ? rect.left : rect.right
-  const y = corner === 'tl' || corner === 'tr' ? rect.top : rect.bottom
+  const y = hex
+    ? rect.top + rect.height * (corner === 'tl' || corner === 'tr' ? 0.25 : 0.75)
+    : corner === 'tl' || corner === 'tr'
+      ? rect.top
+      : rect.bottom
   return { x: x - stage.left, y: y - stage.top }
 }
 
@@ -57,10 +63,12 @@ export function AssumptionFrames({
   elapsedMs,
   faceFrame,
   prescription,
+  reducedMotion,
 }: {
   elapsedMs: number
   faceFrame: PrimePrescription['homunculus']['faces']['male']['frame']
   prescription: PrimePrescription
+  reducedMotion: boolean
 }) {
   return (
     <>
@@ -72,11 +80,14 @@ export function AssumptionFrames({
           <Frame
             amplification={item?.amplification ?? 1}
             code={item?.sigilCode ?? null}
+            border={prescription.assumptionFrames}
             domain={channel}
+            elapsedMs={elapsedMs}
             key={channel}
             label={FRAME_LABEL[channel]}
             opacity={item ? slotOpacity(elapsedMs, prescription.rotationSeconds) : 1}
             placement={FRAME_CLASS[channel]}
+            reducedMotion={reducedMotion}
           />
         )
       })}
@@ -86,18 +97,24 @@ export function AssumptionFrames({
 
 function Frame({
   amplification,
+  border,
   code,
   domain,
+  elapsedMs,
   label,
   opacity,
   placement,
+  reducedMotion,
 }: {
   amplification: number
+  border: PrimePrescription['assumptionFrames']
   code: string | null
   domain: keyof PrimePrescription['playlists']
+  elapsedMs: number
   label: string
   opacity: number
   placement: string
+  reducedMotion: boolean
 }) {
   const [url, setUrl] = useState('')
 
@@ -105,9 +122,15 @@ function Frame({
     setUrl(code ? svgUrl(code, domain, amplification) : '')
   }, [amplification, code, domain])
 
+  const motion = borderPresentation({
+    elapsedMs,
+    effect: border.effect,
+    pulseMs: border.pulseMs,
+    reducedMotion,
+  })
   return (
     <figure
-      className={`pointer-events-none absolute z-20 w-[11%] ${placement}`}
+      className={`pointer-events-none absolute z-20 w-[max(72px,16%)] ${placement}`}
       data-sigil={code ?? ''}
       data-testid={`prime-frame-${domain}`}
     >
@@ -115,9 +138,22 @@ function Frame({
         {label}
       </figcaption>
       <div
-        className="relative aspect-square overflow-hidden rounded-sm border border-white/80 bg-[rgba(7,11,16,0.5)] p-[10%] shadow-[0_0_14px_rgba(214,226,255,0.4)]"
+        className="relative aspect-square bg-[rgba(7,11,16,0.5)] p-[18%]"
         data-testid={`prime-frame-panel-${domain}`}
+        style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
       >
+        <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100">
+          <polygon
+            data-testid={`prime-frame-border-${domain}`}
+            fill="none"
+            points="50,2 98,26 98,74 50,98 2,74 2,26"
+            stroke={rgbCss(border.color)}
+            strokeDasharray={motion.dashOffset > 0 ? '8 4' : undefined}
+            strokeDashoffset={motion.dashOffset * 20}
+            strokeOpacity={motion.alpha}
+            strokeWidth={border.thickness}
+          />
+        </svg>
         {url ? (
           <img alt="" className="h-full w-full bg-transparent object-contain" src={url} style={{ opacity }} />
         ) : (
@@ -152,8 +188,8 @@ function FaceLinks({ faceFrame }: { faceFrame: PrimePrescription['homunculus']['
           return []
         }
         const link = FACE_LINK[domain]
-        const start = cornerPoint(panel.getBoundingClientRect(), bounds, link.from)
-        const end = cornerPoint(faceBox, bounds, link.to)
+        const start = cornerPoint(panel.getBoundingClientRect(), bounds, link.from, true)
+        const end = cornerPoint(faceBox, bounds, link.to, false)
         return [{ domain, x1: start.x, y1: start.y, x2: end.x, y2: end.y }]
       })
       setLines(next)

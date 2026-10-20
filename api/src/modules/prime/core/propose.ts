@@ -1,6 +1,9 @@
+import { claimLanguageIssues, type PilotSigil } from './catalog.js'
+import { FREQUENCY_FORMULAS, OUTPUT_PROFILES } from './audio.js'
+import { ATMOSPHERE_PALETTES, SPECTRAL_IDS } from './palette.js'
 import { createDefaultPrescription, primePrescriptionSchema, type PrimePrescription } from './prescription.js'
-import { retrieveSigils, type RetrievalHit } from './retrieval.js'
-import type { PilotSigil } from './catalog.js'
+import { explicitDomains, retrieveSigils, type RetrievalHit } from './retrieval.js'
+import { answersFromMessage } from './sessionCompose.js'
 
 export const PRIME_AGENT_MODEL = 'gpt-5-mini'
 
@@ -26,20 +29,50 @@ export const PRIME_CAPABILITIES: PrimeCapabilities = {
   generatesImages: false,
 }
 
+export interface ProposalExplanations {
+  assumptions: string
+  sigils: string
+  colors: string
+  audio: string
+  duration: string
+}
+
 export interface ProposalDraft {
   title?: string
   explanation?: string
+  explanations?: Partial<ProposalExplanations>
   durationMinutes?: number
   rotationSeconds?: number
   playlists?: PrimePrescription['playlists']
   musicId?: string | null
+  audioMode?: PrimePrescription['audio']['audioMode']
+  outputProfile?: PrimePrescription['audio']['outputProfile']
+  spectralPalette?: string[]
+  outlineWidth?: number
+  cymaticsEnabled?: boolean
+  formula?: PrimePrescription['cymatics']['formula']
+  fibonacciOpacity?: number
+  avatar?: 'male' | 'female'
+  borderColor?: string
+  answers?: {
+    intention?: string
+    approach?: PrimePrescription['approach']
+    physical?: string
+    emotional?: string
+    mental?: string
+    causal?: string
+    intensity?: number
+    audioMode?: PrimePrescription['audio']['audioMode']
+    durationMinutes?: number
+  }
 }
 
 export interface PrimeProposal {
   model: typeof PRIME_AGENT_MODEL | null
-  liveCall: false | 'recorded-separately'
+  liveCall: boolean
   applied: false
   explanation: string
+  explanations: ProposalExplanations
   gaps: string[]
   proposal: PrimePrescription | null
   selectedMusicId: string | null
@@ -48,6 +81,11 @@ export interface PrimeProposal {
     capabilities: PrimeCapabilities
     musicIds: string[]
   }
+}
+
+export interface ConversationMessage {
+  role: 'user' | 'assistant'
+  content: string
 }
 
 function publishedOnly(catalog: PilotSigil[]) {
@@ -79,7 +117,9 @@ export function proposeFromTools(input: {
   modelUsed?: boolean
 }): PrimeProposal {
   const published = searchPublishedSigils(input.catalog, input.intention)
-  const allowed = new Set(published.map((hit) => hit.publicCode))
+  const allowed = new Set(
+    input.catalog.filter((sigil) => sigil.status === 'published').map((sigil) => sigil.publicCode),
+  )
   const musicIds = listApprovedMusic(input.musicIds)
   const gaps: string[] = []
   const base = createDefaultPrescription()
@@ -119,29 +159,204 @@ export function proposeFromTools(input: {
   }
   const rotation = input.draft?.rotationSeconds
   const rotationSeconds = rotation === 15 || rotation === 30 || rotation === 60 || rotation === 90 ? rotation : base.rotationSeconds
+  const palette = spectralPalette(input.draft?.spectralPalette) ?? base.hexGrid.spectralPalette
+  const audioMode = input.draft?.audioMode ?? (musicId ? 'both' : base.audio.audioMode)
+  const outputProfile = OUTPUT_PROFILES.find((profile) => profile === input.draft?.outputProfile) ?? base.audio.outputProfile
+  const formula = FREQUENCY_FORMULAS.find((entry) => entry === input.draft?.formula) ?? base.cymatics.formula
+  const avatar = input.draft?.avatar === 'female' || input.draft?.avatar === 'male' ? input.draft.avatar : base.homunculus.avatar
+  const borderColor = SPECTRAL_IDS.find((color) => color === input.draft?.borderColor) ?? base.border.color
+  const outlineWidth = clampRange(input.draft?.outlineWidth, 0.5, 4, base.hexGrid.outlineWidth)
+  const fibonacciOpacity = clampRange(input.draft?.fibonacciOpacity, 0, 1, base.fibonacciFlow.opacity)
 
   const candidate = {
     ...base,
+    sessionName: safeTitle(input.draft?.title) ?? base.sessionName,
+    intention: input.intention.slice(0, 280),
     durationMinutes: input.draft?.durationMinutes ?? base.durationMinutes,
     rotationSeconds,
     playlists,
+    homunculus: { ...base.homunculus, avatar },
+    hexGrid: { ...base.hexGrid, spectralPalette: palette, outlineWidth },
+    fibonacciFlow: { ...base.fibonacciFlow, opacity: fibonacciOpacity },
+    cymatics: {
+      ...base.cymatics,
+      enabled: input.draft?.cymaticsEnabled ?? base.cymatics.enabled,
+      formula,
+    },
+    audio: {
+      ...base.audio,
+      audioMode,
+      outputProfile,
+      frequencyFormula: formula,
+    },
+    border: { ...base.border, color: borderColor },
   }
   const parsed = primePrescriptionSchema.safeParse(candidate)
-  const explanation =
-    input.draft?.explanation?.slice(0, 800) ||
-    (gaps.length > 0
-      ? `Proposal kept only published matches. ${gaps.join(' ')}`
-      : `Proposal for “${input.intention.slice(0, 160)}” uses published sigils only and does not start a session.`)
+  const explanations = explainProposal({
+    intention: input.intention,
+    gaps,
+    proposal: parsed.success ? parsed.data : null,
+    draft: input.draft,
+  })
+  const explanation = explanations.assumptions
 
   return {
     model: input.modelUsed ? PRIME_AGENT_MODEL : null,
-    liveCall: false,
+    liveCall: input.modelUsed === true,
     applied: false,
     explanation,
+    explanations,
     gaps,
     proposal: parsed.success ? parsed.data : null,
     selectedMusicId: musicId,
     tools: { published, capabilities: PRIME_CAPABILITIES, musicIds },
+  }
+}
+
+function clampRange(value: number | undefined, min: number, max: number, fallback: number) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return fallback
+  }
+  return Math.min(max, Math.max(min, value))
+}
+
+function spectralPalette(values: string[] | undefined) {
+  if (!values || values.length === 0) {
+    return null
+  }
+  const palette = values.filter((value): value is (typeof SPECTRAL_IDS)[number] =>
+    (SPECTRAL_IDS as readonly string[]).includes(value),
+  )
+  return palette.length > 0 ? palette.slice(0, 12) : null
+}
+
+function safeTitle(value: string | undefined) {
+  const title = value?.replace(/\s+/g, ' ').trim().slice(0, 80)
+  if (!title || claimLanguageIssues(title).length > 0) {
+    return null
+  }
+  return title
+}
+
+function safeSentence(value: string | undefined, fallback: string) {
+  if (!value || claimLanguageIssues(value).length > 0) {
+    return fallback
+  }
+  const cleaned = value.replace(/\s+/g, ' ').trim().slice(0, 400)
+  return cleaned.length > 12 ? cleaned : fallback
+}
+
+function explainProposal(input: {
+  intention: string
+  gaps: string[]
+  proposal: PrimePrescription | null
+  draft?: ProposalDraft | null
+}): ProposalExplanations {
+  const intention = input.intention.replace(/\s+/g, ' ').trim().slice(0, 160)
+  const domains = explicitDomains(intention)
+  const domainText = domains.length > 0 ? domains.join(', ') : 'the four assumption domains'
+  const codes = input.proposal
+    ? Object.values(input.proposal.playlists).flat().map((item) => item.sigilCode)
+    : []
+  const palette = input.proposal?.hexGrid.spectralPalette.join(', ') ?? ATMOSPHERE_PALETTES.balancing.join(', ')
+  const assumptions = safeSentence(
+    input.draft?.explanations?.assumptions,
+    `“${intention || 'This request'}” is read as an intention for ${domainText}. Prime plays it as an audiovisual session.`,
+  )
+  const sigils = safeSentence(
+    input.draft?.explanations?.sigils,
+    codes.length > 0
+      ? `Published sigils ${[...new Set(codes)].join(', ')} matched that intention. Unpublished names stay out.`
+      : 'No published match was added, so the current published defaults remain.',
+  )
+  return {
+    assumptions,
+    sigils: input.gaps.length > 0 ? `${sigils} ${input.gaps.join(' ')}`.slice(0, 500) : sigils,
+    colors: safeSentence(
+      input.draft?.explanations?.colors,
+      `The stage palette is ${palette}, with the outline thickness the renderer already draws.`,
+    ),
+    audio: safeSentence(
+      input.draft?.explanations?.audio,
+      `Audio mode is ${input.proposal?.audio.audioMode ?? 'cymatics'}. Music can only use an approved track.`,
+    ),
+    duration: safeSentence(
+      input.draft?.explanations?.duration,
+      `${input.proposal?.durationMinutes ?? 15} minutes, rotating every ${input.proposal?.rotationSeconds ?? 30} seconds on the session clock.`,
+    ),
+  }
+}
+
+export function intentionIsSpecific(intention: string) {
+  return intention.trim().length >= 12 && explicitDomains(intention).length > 0
+}
+
+export const FOLLOW_UP_PROMPT =
+  'Which of these matters most right now: physical ease, emotional balance, mental clarity, or a fortunate circumstance? You can name more than one.'
+
+export function latestUserText(messages: ConversationMessage[]) {
+  return [...messages].reverse().find((message) => message.role === 'user')?.content?.trim() ?? ''
+}
+
+export function buildConversationTurn(input: {
+  messages: ConversationMessage[]
+  catalog: PilotSigil[]
+  musicIds: readonly string[]
+  draft?: ProposalDraft | null
+  modelUsed?: boolean
+}): PrimeProposal & { followUp: string | null; notice: string | null } {
+  const intention = latestUserText(input.messages).slice(0, 500)
+  const userTurns = input.messages.filter((message) => message.role === 'user').length
+  if (intention.length < 3) {
+    const empty = proposeFromTools({
+      intention: 'calm focus',
+      catalog: input.catalog,
+      musicIds: input.musicIds,
+    })
+    return {
+      ...empty,
+      answers: turnAnswers(intention, null),
+      proposal: null,
+      followUp: FOLLOW_UP_PROMPT,
+      notice: 'Add a short intention before asking for a session.',
+    }
+  }
+  if (userTurns < 2 && !intentionIsSpecific(intention) && !/create my|create session/i.test(intention)) {
+    const held = proposeFromTools({
+      intention,
+      catalog: input.catalog,
+      musicIds: input.musicIds,
+    })
+    return { ...held, answers: turnAnswers(intention, input.draft), proposal: null, followUp: FOLLOW_UP_PROMPT, notice: null }
+  }
+  const proposal = proposeFromTools({
+    intention,
+    catalog: input.catalog,
+    musicIds: input.musicIds,
+    draft: input.draft,
+    modelUsed: input.modelUsed,
+  })
+  return {
+    ...proposal,
+    answers: turnAnswers(intention, input.draft),
+    followUp: null,
+    notice: input.modelUsed ? null : 'The proposal uses published sigils directly.',
+  }
+}
+
+function turnAnswers(intention: string, draft?: ProposalDraft | null): NonNullable<ProposalDraft['answers']> {
+  if (draft?.answers) return draft.answers
+  const heard = answersFromMessage(intention)
+  return {
+    intention: heard.intention,
+    approach: heard.approach,
+    physical: heard.physical?.join(' '),
+    emotional: heard.emotional?.join(' '),
+    mental: heard.mental?.join(' '),
+    causal: heard.causal?.join(' '),
+    intensity: heard.intensity,
+    audioMode: heard.audioMode,
+    durationMinutes: heard.durationMinutes,
   }
 }
 
@@ -159,6 +374,7 @@ export function allowProposalRequest(userId: string, now = Date.now(), limit = 1
   return true
 }
 
+export { randomPrescription } from './sessionCompose.js'
 export function resetProposalLimits() {
   recentByUser.clear()
 }

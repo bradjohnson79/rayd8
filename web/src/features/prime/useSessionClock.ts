@@ -19,8 +19,10 @@ export function useSessionClock(frozenElapsedMs: number | null = null) {
     }
 
     let frame = 0
+    let lastPaint = 0
     const tick = (now: number) => {
-      if (startedAt.current !== null) {
+      if (startedAt.current !== null && now - lastPaint >= 100) {
+        lastPaint = now
         setElapsed(elapsedMs(now, startedAt.current, pausedAccumulatedMs.current))
       }
       frame = requestAnimationFrame(tick)

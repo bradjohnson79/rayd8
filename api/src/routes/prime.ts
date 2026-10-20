@@ -4,11 +4,13 @@ import { SHARED_AUDIO_ASSET_IDS } from '../config/rayd8Expansion.js'
 import { sendAuthRequired } from '../http/errors.js'
 import { getMuxPlaybackToken } from '../services/admin/muxAdmin.js'
 import { composePrescription } from '../modules/prime/core/agent.js'
-import { allowProposalRequest, proposeFromTools, PRIME_AGENT_MODEL } from '../modules/prime/core/propose.js'
+import { completeAgentDraft } from '../modules/prime/core/agentModel.js'
+import { allowProposalRequest, buildConversationTurn, latestUserText, proposeFromTools, PRIME_AGENT_MODEL } from '../modules/prime/core/propose.js'
+import { interpretAdjustment, validateLivePatch } from '../modules/prime/core/sessionCompose.js'
 import { createDefaultPrescription, primePrescriptionSchema } from '../modules/prime/core/prescription.js'
 import { deletePrimeAsset, readPrimeAsset, writePrimeAsset } from '../modules/prime/assetStore.js'
 import { publishedFoundrySigils, searchFoundry } from '../modules/prime/foundryState.js'
-import { listSavedSessions, readSavedSession, saveSession, selectableSigils } from '../modules/prime/savedSessions.js'
+import { listSavedSessions, publishedAgentCatalog, readSavedSession, saveSession, selectableSigils } from '../modules/prime/savedSessions.js'
 import { primeIsOpen, rejectPrimeDisabled } from '../modules/prime/primeGate.js'
 import { env } from '../env.js'
 
@@ -224,7 +226,7 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
       .parse(request.body)
     const proposal = proposeFromTools({
       intention: body.intention,
-      catalog: publishedFoundrySigils().map((sigil) => ({ ...sigil, status: 'published' as const })),
+      catalog: await publishedAgentCatalog(),
       musicIds: SHARED_AUDIO_ASSET_IDS,
       draft: body.draft,
       modelUsed: false,
@@ -233,7 +235,103 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
       ...proposal,
       modelName: PRIME_AGENT_MODEL,
       liveCall: false,
-      note: 'Mocked tool proposal. A live gpt-5-mini call stays off until it is authorized.',
+      applied: false,
+      note: 'Validated proposal. A live model turn uses /v1/prime/agent/turn.',
+    }
+  })
+
+  app.post('/v1/prime/agent/turn', async (request, reply) => {
+    if (!primeIsOpen()) {
+      return rejectPrimeDisabled(reply)
+    }
+    const userId = requireUser(request, reply)
+    if (!userId) {
+      return
+    }
+    if (!allowProposalRequest(userId)) {
+      return reply.code(429).send({ error: 'Prime proposal rate limit reached.' })
+    }
+    const body = z
+      .object({
+        messages: z
+          .array(
+            z.object({
+              role: z.enum(['user', 'assistant']),
+              content: z.string().trim().min(1).max(500),
+            }),
+          )
+          .min(1)
+          .max(12),
+      })
+      .parse(request.body)
+    const catalog = await publishedAgentCatalog()
+    const musicIds = SHARED_AUDIO_ASSET_IDS
+    const preview = buildConversationTurn({ messages: body.messages, catalog, musicIds })
+    if (preview.followUp) {
+      return { ...preview, modelName: PRIME_AGENT_MODEL, applied: false, liveCall: false }
+    }
+    const model = await completeAgentDraft({
+      intention: latestUserText(body.messages),
+      published: catalog.map((sigil) => ({
+        publicCode: sigil.publicCode,
+        name: sigil.name,
+        domain: sigil.domain,
+      })),
+      musicIds,
+    })
+    const turn = model.draft
+      ? buildConversationTurn({
+          messages: body.messages,
+          catalog,
+          musicIds,
+          draft: model.draft,
+          modelUsed: model.live,
+        })
+      : preview
+    return {
+      ...turn,
+      modelName: PRIME_AGENT_MODEL,
+      model: model.live ? PRIME_AGENT_MODEL : null,
+      liveCall: model.live,
+      applied: false,
+      notice: model.notice ?? turn.notice,
+    }
+  })
+
+  app.post('/v1/prime/agent/adjust', async (request, reply) => {
+    if (!primeIsOpen()) {
+      return rejectPrimeDisabled(reply)
+    }
+    const userId = requireUser(request, reply)
+    if (!userId) {
+      return
+    }
+    if (!allowProposalRequest(userId)) {
+      return reply.code(429).send({ error: 'Prime proposal rate limit reached.' })
+    }
+    const body = z
+      .object({
+        text: z.string().trim().min(3).max(500),
+        revision: z.number().int().min(0),
+        expectedRevision: z.number().int().min(0),
+        prescription: primePrescriptionSchema,
+      })
+      .parse(request.body)
+    const catalog = await publishedAgentCatalog()
+    const interpreted = interpretAdjustment(body.text, body.prescription)
+    const result = validateLivePatch({
+      base: body.prescription,
+      revision: body.revision,
+      expectedRevision: body.expectedRevision,
+      patch: interpreted.patch,
+      catalog,
+    })
+    return {
+      applied: false,
+      liveCall: false,
+      deferred: [...interpreted.deferred, ...result.deferred],
+      proposal: result.ok ? result.next : null,
+      reason: result.ok ? null : result.reason,
     }
   })
 

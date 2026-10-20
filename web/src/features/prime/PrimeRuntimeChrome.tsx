@@ -15,7 +15,8 @@ export function PrimeRuntimeChrome({
   onExit,
   onPatch,
   onPlaceFace,
-  onTogglePanel,
+  onReturn,
+  onToggleAgent,
   placingFace,
   prescription,
   running,
@@ -28,7 +29,8 @@ export function PrimeRuntimeChrome({
   onExit: () => void
   onPatch: (recipe: PrimePrescription) => void
   onPlaceFace: (placing: boolean) => void
-  onTogglePanel: () => void
+  onReturn: () => void
+  onToggleAgent: () => void
   placingFace: boolean
   prescription: PrimePrescription
   running: boolean
@@ -126,12 +128,13 @@ export function PrimeRuntimeChrome({
               }
             }}
           />
+          <ChromeButton icon="agent" label="Agent" onClick={onToggleAgent} />
           <ChromeButton icon="exit" label="Exit" onClick={onExit} secondary />
         </div>
       </div>
 
       <div className="pointer-events-auto absolute bottom-[max(12px,env(safe-area-inset-bottom))] left-1/2 flex w-[min(920px,calc(100%-24px))] -translate-x-1/2 flex-wrap justify-center gap-1 rounded-2xl border border-white/10 bg-[rgba(3,7,14,0.48)] p-1 shadow-[0_18px_60px_rgba(0,0,0,0.26)] backdrop-blur-[22px]">
-        <ChromeButton icon="controls" label="Controls" onClick={onTogglePanel} />
+        <ChromeButton icon="controls" label="Return to session setup" onClick={onReturn} />
         <ChromeButton
           icon={!running || paused ? 'start' : 'pause'}
           label={!running ? 'Start' : paused ? 'Resume' : 'Pause'}
@@ -277,6 +280,7 @@ function ChromeButton({
 }
 
 type GlyphName =
+  | 'agent'
   | 'amplify'
   | 'audio'
   | 'controls'
@@ -301,6 +305,14 @@ function Glyph({ name }: { name: GlyphName }) {
     strokeLinejoin: 'round' as const,
     strokeWidth: 1.8,
     viewBox: '0 0 24 24',
+  }
+  if (name === 'agent') {
+    return (
+      <svg {...props}>
+        <path d="M6 8h12v9H6z" />
+        <path d="M9 12h6M12 8V5" />
+      </svg>
+    )
   }
   if (name === 'start') {
     return (

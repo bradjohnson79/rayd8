@@ -13,6 +13,7 @@ import {
   type FoundryJob,
 } from './core/jobs.js'
 import { ASSUMPTION_PRESETS, type AssumptionPreset } from './core/presets.js'
+import { proposedCatalog } from './core/proposedCatalog.js'
 import { hashEmbedding, retrieveSigils, type RetrievalQuery } from './core/retrieval.js'
 
 export interface AuditEvent {
@@ -222,6 +223,29 @@ export function listFoundryPresets() {
 
 export function listFoundryAudits() {
   return audits
+}
+
+export function ensureDraftFromCatalog(code: string) {
+  const existing = sigils.find((entry) => entry.publicCode === code)
+  if (existing) {
+    return existing
+  }
+  const concept = proposedCatalog().find((entry) => entry.publicCode === code)
+  if (!concept) {
+    return null
+  }
+  const rendered = renderPilotSigil(concept)
+  const created: StoredSigil = {
+    ...concept,
+    status: 'draft',
+    versions: [{ version: 1, svg: rendered.svg, hash: rendered.hash, transparencyOk: undefined }],
+    publishedVersion: null,
+    embedding: hashEmbedding(
+      [concept.name, concept.description, ...concept.primaryKeywords, ...concept.synonyms].join(' '),
+    ),
+  }
+  sigils.push(created)
+  return created
 }
 
 export function appendAssetVersion(input: {

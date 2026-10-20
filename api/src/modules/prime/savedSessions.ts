@@ -2,8 +2,9 @@ import { sql } from 'drizzle-orm'
 import { db } from '../../db/client.js'
 import { env } from '../../env.js'
 import { isPrimeEnabled } from './core/access.js'
-import { publishedPilotSigils } from './core/catalog.js'
+import { publishedPilotSigils, type PilotSigil } from './core/catalog.js'
 import { primePrescriptionSchema, type PrimePrescription } from './core/prescription.js'
+import { publishedFoundrySigils } from './foundryState.js'
 import { missingSigilCodes, primeDevWriteAllowed, readBranchId } from './primeDevGuard.js'
 
 export interface SavedSessionRecord {
@@ -172,6 +173,84 @@ export async function selectableSigils(query: string, domain?: string) {
     }))
   } catch {
     return local.map(presentSigil)
+  }
+}
+
+function asDomain(value: string): PilotSigil['domain'] | null {
+  if (value === 'physical' || value === 'emotional' || value === 'mental' || value === 'causal') {
+    return value
+  }
+  return null
+}
+
+function memoryCatalog(): PilotSigil[] {
+  return publishedFoundrySigils().flatMap((sigil) => {
+    const domain = asDomain(sigil.domain)
+    if (!domain) {
+      return []
+    }
+    return [
+      {
+        publicCode: sigil.publicCode,
+        name: sigil.name,
+        domain,
+        category: sigil.category,
+        description: sigil.description,
+        assumptionStatement: sigil.assumptionStatement,
+        primaryKeywords: sigil.primaryKeywords,
+        secondaryKeywords: sigil.secondaryKeywords,
+        semanticTags: sigil.semanticTags,
+        synonyms: sigil.synonyms,
+        relatedCodes: sigil.relatedCodes,
+        status: 'published' as const,
+      },
+    ]
+  })
+}
+
+export async function publishedAgentCatalog(): Promise<PilotSigil[]> {
+  const memory = memoryCatalog()
+  if (!db || !(await primeDevConnected())) {
+    return memory
+  }
+  try {
+    const result = await db.execute(sql`
+      SELECT public_code, name, domain, category, description, assumption_statement, primary_keywords,
+             secondary_keywords, semantic_tags, synonyms, related_codes
+      FROM prime_assumption_sigils
+      WHERE status = 'published'
+    `)
+    const rows = (Array.isArray(result) ? result : []) as Array<Record<string, unknown>>
+    const fromDb = rows.flatMap((row) => {
+      const domain = asDomain(String(row.domain ?? ''))
+      if (!domain || typeof row.public_code !== 'string' || typeof row.name !== 'string') {
+        return []
+      }
+      const list = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [])
+      return [
+        {
+          publicCode: row.public_code,
+          name: row.name,
+          domain,
+          category: typeof row.category === 'string' ? row.category : domain,
+          description: typeof row.description === 'string' ? row.description : '',
+          assumptionStatement: typeof row.assumption_statement === 'string' ? row.assumption_statement : '',
+          primaryKeywords: list(row.primary_keywords),
+          secondaryKeywords: list(row.secondary_keywords),
+          semanticTags: list(row.semantic_tags),
+          synonyms: list(row.synonyms),
+          relatedCodes: list(row.related_codes),
+          status: 'published' as const,
+        },
+      ]
+    })
+    if (fromDb.length === 0) {
+      return memory
+    }
+    const seen = new Set(fromDb.map((sigil) => sigil.publicCode))
+    return [...fromDb, ...memory.filter((sigil) => !seen.has(sigil.publicCode))]
+  } catch {
+    return memory
   }
 }
 

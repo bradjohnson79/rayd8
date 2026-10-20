@@ -14,6 +14,11 @@ export function FibonacciCanvas({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fieldRef = useRef<HTMLDivElement>(null)
+  const particleLayout = useRef<{
+    bitmap: string
+    key: string
+    points: Array<{ x: number; row: number; size: number }>
+  } | null>(null)
   const flow = prescription.fibonacciFlow
 
   useEffect(() => {
@@ -27,8 +32,11 @@ export function FibonacciCanvas({
     }
     const rect = canvas.getBoundingClientRect()
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5)
-    canvas.width = Math.max(1, Math.floor(rect.width * dpr))
-    canvas.height = Math.max(1, Math.floor(rect.height * dpr))
+    const bitmap = `${Math.floor(rect.width * dpr)}x${Math.floor(rect.height * dpr)}`
+    if (particleLayout.current?.bitmap !== bitmap) {
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr))
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr))
+    }
     context.setTransform(dpr, 0, 0, dpr, 0, 0)
     context.clearRect(0, 0, rect.width, rect.height)
     const pass = locateFibonacciPass(elapsedMs / 1000)
@@ -51,13 +59,25 @@ export function FibonacciCanvas({
       fieldRef.current.style.height = `${fieldHeight}px`
     }
     const [minSize, maxSize] = flow.particleSizeRange
+    const layoutKey = `${Math.round(rect.width)}|${flow.particleDensity}|${minSize}|${maxSize}`
+    let points = particleLayout.current?.key === layoutKey ? particleLayout.current.points : null
+    if (!points) {
+      points = []
+      for (let index = 0; index < flow.particleDensity; index += 1) {
+        const column = (index * 97) % 100
+        const row = (index * 53) % 100
+        points.push({
+          x: (column / 100) * rect.width + ((index % 5) - 2) * 4,
+          row,
+          size: minSize + (((index * 17) % 100) / 100) * (maxSize - minSize),
+        })
+      }
+    }
+    particleLayout.current = { bitmap, key: layoutKey, points }
 
-    for (let index = 0; index < flow.particleDensity; index += 1) {
-      const column = (index * 97) % 100
-      const row = (index * 53) % 100
-      const x = (column / 100) * rect.width + ((index % 5) - 2) * 4
-      const y = top + (row / 100) * fieldHeight
-      const size = minSize + ((index * 17) % 100) / 100 * (maxSize - minSize)
+    for (let index = 0; index < points.length; index += 1) {
+      const point = points[index]!
+      const y = top + (point.row / 100) * fieldHeight
       const color = spectralColorAt({
         palette: flow.palette,
         index,
@@ -67,7 +87,7 @@ export function FibonacciCanvas({
         reducedMotion,
       })
       context.beginPath()
-      context.arc(x, y, size, 0, Math.PI * 2)
+      context.arc(point.x, y, point.size, 0, Math.PI * 2)
       context.strokeStyle = color.css
       context.globalAlpha = flow.opacity
       context.lineWidth = 1.5

@@ -57,6 +57,7 @@ export function PrimeControlPanel({
   onPlacingFace,
   onSaveFaceFrame,
   searchSigils,
+  embedded = false,
 }: {
   open: boolean
   onToggle: () => void
@@ -74,22 +75,10 @@ export function PrimeControlPanel({
   onPlacingFace: (placing: boolean) => void
   onSaveFaceFrame: () => void
   searchSigils: (query: string, domain: Channel) => Promise<PublishedSigil[]>
+  embedded?: boolean
 }) {
-  return (
-    <>
-      {open ? (
-      <button
-        aria-expanded={open}
-        aria-label="Hide panel"
-        className="absolute left-3 top-3 z-50 grid h-9 w-9 place-items-center rounded-full border border-white/20 bg-black/70 text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-        onClick={onToggle}
-        type="button"
-      >
-        <DrawerIcon open={open} />
-      </button>
-      ) : null}
-      {open ? (
-        <aside className="absolute inset-y-0 left-0 z-40 w-[min(100%,22rem)] overflow-y-auto border-r border-white/10 bg-[#070b10]/95 p-4 pt-16 text-sm text-white md:static md:h-full md:shrink-0">
+  const body = (
+        <div className={embedded ? 'text-sm text-white' : 'absolute inset-y-0 left-0 z-40 w-[min(100%,22rem)] overflow-y-auto border-r border-white/10 bg-[#070b10]/95 p-4 pt-16 text-sm text-white md:static md:h-full md:shrink-0'}>
           <h1 className="text-xs uppercase tracking-[0.22em] text-white/60">Prime</h1>
           <p className="mt-2 text-xs text-white/70" role="status">
             {notice}
@@ -119,8 +108,25 @@ export function PrimeControlPanel({
           {CHANNELS.map((channel) => (
             <ChannelSection channel={channel} draft={draft} key={channel} onDraft={onDraft} searchSigils={searchSigils} />
           ))}
-        </aside>
+        </div>
+  )
+  if (embedded) {
+    return body
+  }
+  return (
+    <>
+      {open ? (
+      <button
+        aria-expanded={open}
+        aria-label="Hide panel"
+        className="absolute left-3 top-3 z-50 grid h-9 w-9 place-items-center rounded-full border border-white/20 bg-black/70 text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        onClick={onToggle}
+        type="button"
+      >
+        <DrawerIcon open={open} />
+      </button>
       ) : null}
+      {open ? body : null}
     </>
   )
 }

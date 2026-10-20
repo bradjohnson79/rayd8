@@ -2,7 +2,7 @@ import { renderPilotSigil } from './core/catalog.js'
 import { createFoundryBatch, cancelUnfinished, retryUnfinished, settleBatchItem, type FoundryBatch } from './core/batches.js'
 import { inspectAlpha, localSvgRaster } from './core/raster.js'
 import type { SigilDomain } from './core/svg.js'
-import { appendAssetVersion } from './foundryState.js'
+import { appendAssetVersion, ensureDraftFromCatalog } from './foundryState.js'
 import { proposedCatalog } from './core/proposedCatalog.js'
 
 const batches: FoundryBatch[] = []
@@ -41,6 +41,7 @@ export function runNextFoundryBatchItem(size = 128) {
   if (!current || !item || current.mode !== 'svg') {
     return null
   }
+  ensureDraftFromCatalog(item.code)
   current.status = 'running'
   item.status = 'running'
   const raster = localSvgRaster(item.code, domainFor(item.code), size)

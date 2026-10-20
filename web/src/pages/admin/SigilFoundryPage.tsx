@@ -207,6 +207,7 @@ export function SigilFoundryPage() {
           </button>
         </div>
       ) : null}
+      {tab === 'Presets' ? (
         <div className="grid gap-3 md:grid-cols-2">
           {ASSUMPTION_PRESETS.map((preset) => (
             <article className="rounded-3xl border border-white/10 p-4" key={preset.publicCode}>

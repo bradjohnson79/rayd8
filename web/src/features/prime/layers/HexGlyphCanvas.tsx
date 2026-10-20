@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { borderPresentation, glyphStep } from '../../../../../api/src/modules/prime/core/borderEffect.ts'
 import { buildHexLattice, glyphFit, hexNeighborSpacing, hexRadiusFromWidth, hexVertices, responsiveHexWidth } from '../../../../../api/src/modules/prime/core/hex.ts'
 import { spectralColorAt } from '../../../../../api/src/modules/prime/core/palette.ts'
 import type { PrimePrescription } from '../../../../../api/src/modules/prime/core/prescription.ts'
@@ -15,6 +16,12 @@ export function HexGlyphCanvas({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const images = useRef<HTMLImageElement[]>([])
+  const geometry = useRef<{
+    key: string
+    cells: ReturnType<typeof buildHexLattice>
+    vertices: Array<Array<{ x: number; y: number }>>
+    bitmap: string
+  } | null>(null)
   const [loaded, setLoaded] = useState(0)
   const [viewport, setViewport] = useState({ width: 0, height: 0 })
 
@@ -59,13 +66,22 @@ export function HexGlyphCanvas({
     }
     const rect = canvas.getBoundingClientRect()
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5)
-    canvas.width = Math.max(1, Math.floor(rect.width * dpr))
-    canvas.height = Math.max(1, Math.floor(rect.height * dpr))
+    const bitmap = `${Math.floor(rect.width * dpr)}x${Math.floor(rect.height * dpr)}`
+    if (geometry.current?.bitmap !== bitmap) {
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr))
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr))
+    }
     context.setTransform(dpr, 0, 0, dpr, 0, 0)
     context.clearRect(0, 0, rect.width, rect.height)
     const hexWidth = responsiveHexWidth(prescription.hexGrid.tileSize, rect.width)
     const radius = hexRadiusFromWidth(hexWidth)
-    const cells = buildHexLattice(rect.width, rect.height, radius)
+    const geometryKey = `${Math.round(rect.width)}|${Math.round(rect.height)}|${hexWidth.toFixed(1)}`
+    const cached = geometry.current
+    const cells = cached?.key === geometryKey ? cached.cells : buildHexLattice(rect.width, rect.height, radius)
+    const vertices = cached?.key === geometryKey ? cached.vertices : cells.map((cell) => hexVertices(cell.x, cell.y, radius))
+    if (cached?.key !== geometryKey || cached.bitmap !== bitmap) {
+      geometry.current = { key: geometryKey, cells, vertices, bitmap }
+    }
     const { hexGrid } = prescription
     canvas.dataset.hexWidth = hexWidth.toFixed(1)
     canvas.dataset.neighborSpacing = hexNeighborSpacing(radius).toFixed(2)
@@ -82,7 +98,18 @@ export function HexGlyphCanvas({
       layerSalt: 0,
       reducedMotion,
     })
+    const border = borderPresentation({
+      elapsedMs,
+      effect: hexGrid.borderEffect?.effect ?? 'static',
+      pulseMs: hexGrid.borderEffect?.pulseMs ?? 2400,
+      reducedMotion,
+    })
+    const step = glyphStep(elapsedMs, hexGrid.glyphIntervalMs ?? 6000)
     canvas.dataset.boundaryColor = boundary.css
+    canvas.dataset.glyphStep = String(step)
+    canvas.dataset.borderAlpha = border.alpha.toFixed(2)
+    const sample = images.current.find((image) => image.complete && image.naturalWidth > 0)
+    const fitted = sample ? glyphFit(sample.naturalWidth, sample.naturalHeight, radius) : null
 
     cells.forEach((cell, index) => {
       const color = spectralColorAt({
@@ -93,9 +120,9 @@ export function HexGlyphCanvas({
         layerSalt: 0,
         reducedMotion,
       })
-      const vertices = hexVertices(cell.x, cell.y, radius)
+      const outline = vertices[index] ?? hexVertices(cell.x, cell.y, radius)
       context.beginPath()
-      vertices.forEach((vertex, vertexIndex) => {
+      outline.forEach((vertex, vertexIndex) => {
         if (vertexIndex === 0) {
           context.moveTo(vertex.x, vertex.y)
         } else {
@@ -103,9 +130,11 @@ export function HexGlyphCanvas({
         }
       })
       context.closePath()
-      context.globalAlpha = hexGrid.boundaryOpacity
+      context.globalAlpha = hexGrid.boundaryOpacity * border.alpha
       context.strokeStyle = color.css
-      context.lineWidth = hexGrid.outlineWidth ?? 1.25
+      context.lineWidth = hexGrid.borderEffect?.thickness ?? hexGrid.outlineWidth ?? 1.25
+      context.setLineDash(border.dashOffset > 0 ? [8, 5] : [])
+      context.lineDashOffset = border.dashOffset * 24
       context.lineJoin = 'miter'
       context.shadowColor = color.css
       context.shadowBlur = reducedMotion ? 0 : Math.min(hexGrid.boundaryGlow, 4)
@@ -113,11 +142,10 @@ export function HexGlyphCanvas({
       context.shadowBlur = 0
       context.globalAlpha = hexGrid.glyphOpacity ?? 0.92
 
-      const image = images.current[index % images.current.length]
-      if (!image || !image.complete || image.naturalWidth <= 0 || (hexGrid.glyphOpacity ?? 0.92) <= 0) {
+      const image = images.current[(index + step) % images.current.length]
+      if (!fitted || !image || !image.complete || image.naturalWidth <= 0 || (hexGrid.glyphOpacity ?? 0.92) <= 0) {
         return
       }
-      const fitted = glyphFit(image.naturalWidth, image.naturalHeight, radius)
       context.drawImage(image, cell.x - fitted.width / 2, cell.y - fitted.height / 2, fitted.width, fitted.height)
     })
     context.globalAlpha = 1

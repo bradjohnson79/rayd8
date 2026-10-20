@@ -42,6 +42,26 @@ const facePlacementSchema = z.object({
 
 const defaultFacePlacement = { scale: 1, offsetX: 0, offsetY: 0 }
 
+export const APPROACHES = ['surface', 'deep', 'balanced', 'prime-decide'] as const
+export const BORDER_EFFECTS = ['static', 'gentle-pulse', 'rhythmic-pulse', 'color-cycle', 'traveling'] as const
+export const AURA_EFFECTS = ['static', 'gentle-pulse', 'rhythmic-pulse', 'color-cycle'] as const
+
+const borderEffectSchema = z.object({
+  effect: z.enum(BORDER_EFFECTS).default('static'),
+  color: spectralIdSchema.default('aqua'),
+  thickness: z.number().min(0.5).max(4).default(1.25),
+  intensity: z.number().min(0).max(1).default(0.45),
+  pulseMs: z.number().int().min(800).max(8000).default(2400),
+})
+
+const auraSchema = z.object({
+  enabled: z.boolean().default(true),
+  effect: z.enum(AURA_EFFECTS).default('gentle-pulse'),
+  color: spectralIdSchema.default('violet'),
+  intensity: z.number().min(0).max(1).default(0.45),
+  thickness: z.number().min(1).max(18).default(8),
+})
+
 export function faceFrameHeight(size: number) {
   return size * HOMUNCULUS_ASPECT
 }
@@ -49,6 +69,8 @@ export function faceFrameHeight(size: number) {
 export const primePrescriptionSchema = z.object({
   sessionName: z.string().trim().min(1).max(80).default('Prime session'),
   intention: z.string().trim().max(280).default(''),
+  approach: z.enum(APPROACHES).default('balanced'),
+  randomSeed: z.string().max(40).nullable().default(null),
   durationMinutes: z.number().int().min(5).max(120),
   rotationSeconds: z.union([z.literal(15), z.literal(30), z.literal(60), z.literal(90)]),
   homunculus: z
@@ -63,6 +85,7 @@ export const primePrescriptionSchema = z.object({
           female: facePlacementSchema,
         })
         .optional(),
+      aura: auraSchema.optional(),
     })
     .default({ avatar: 'male', ...defaultFacePlacement })
     .transform((value) => {
@@ -77,7 +100,14 @@ export const primePrescriptionSchema = z.object({
       }
       const faces = { male: placed('male'), female: placed('female') }
       const active = faces[value.avatar]
-      return { avatar: value.avatar, scale: active.scale, offsetX: active.offsetX, offsetY: active.offsetY, faces }
+      return {
+        avatar: value.avatar,
+        scale: active.scale,
+        offsetX: active.offsetX,
+        offsetY: active.offsetY,
+        faces,
+        aura: auraSchema.parse(value.aura ?? {}),
+      }
     }),
   playlists: z.object({
     mental: playlistSchema,
@@ -96,6 +126,21 @@ export const primePrescriptionSchema = z.object({
     glyphOpacity: z.number().min(0).max(1).default(0.92),
     spectralPalette: z.array(spectralIdSchema).min(1).max(12),
     colorTransitionSpeed: z.number().min(400).max(20000),
+    glyphIntervalMs: z.number().int().min(400).max(20000).default(6000),
+    borderEffect: borderEffectSchema.default({
+      effect: 'static',
+      color: 'aqua',
+      thickness: 1.25,
+      intensity: 0.45,
+      pulseMs: 2400,
+    }),
+  }),
+  assumptionFrames: borderEffectSchema.default({
+    effect: 'gentle-pulse',
+    color: 'gold',
+    thickness: 1.5,
+    intensity: 0.55,
+    pulseMs: 2800,
   }),
   fibonacciFlow: z
     .object({

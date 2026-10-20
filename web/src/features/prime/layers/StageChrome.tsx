@@ -1,5 +1,6 @@
-import { useRef, type PointerEvent } from 'react'
-import { rgbCss, type SpectralId } from '../../../../../api/src/modules/prime/core/palette.ts'
+import { useEffect, useRef, type PointerEvent } from 'react'
+import { borderPresentation } from '../../../../../api/src/modules/prime/core/borderEffect.ts'
+import { rgbCss, SPECTRAL_RGB, type SpectralId } from '../../../../../api/src/modules/prime/core/palette.ts'
 import { faceFrameHeight, type PrimePrescription } from '../../../../../api/src/modules/prime/core/prescription.ts'
 
 type FaceFrame = PrimePrescription['homunculus']['faces']['male']['frame']
@@ -12,9 +13,128 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value))
 }
 
+function SilhouetteAura({
+  aura,
+  elapsedMs,
+  reducedMotion,
+  src,
+}: {
+  aura: PrimePrescription['homunculus']['aura']
+  elapsedMs: number
+  reducedMotion: boolean
+  src: string
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const mask = useRef<ImageData | null>(null)
+  const maskKey = useRef('')
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas || !aura.enabled) {
+      return
+    }
+    const key = `${src}|${aura.thickness}|${aura.color}`
+    let cancelled = false
+    const paint = () => {
+      const context = canvas.getContext('2d')
+      const pixels = mask.current
+      if (!context || !pixels) {
+        return
+      }
+      const motion = borderPresentation({
+        elapsedMs,
+        effect: aura.effect === 'static' ? 'static' : aura.effect,
+        pulseMs: 2800,
+        reducedMotion,
+      })
+      canvas.width = pixels.width
+      canvas.height = pixels.height
+      context.clearRect(0, 0, pixels.width, pixels.height)
+      context.putImageData(pixels, 0, 0)
+      context.globalAlpha = aura.intensity * motion.alpha
+      context.globalCompositeOperation = 'source-in'
+      context.fillStyle = rgbCss(aura.color)
+      context.fillRect(0, 0, pixels.width, pixels.height)
+      context.globalCompositeOperation = 'source-over'
+      context.globalAlpha = 1
+    }
+    if (mask.current && maskKey.current === key) {
+      paint()
+      return
+    }
+    const image = new Image()
+    image.onload = () => {
+      if (cancelled) {
+        return
+      }
+      const width = 180
+      const height = Math.max(1, Math.round((width * image.naturalHeight) / Math.max(1, image.naturalWidth)))
+      const sample = document.createElement('canvas')
+      sample.width = width
+      sample.height = height
+      const source = sample.getContext('2d', { willReadFrequently: true })
+      if (!source) {
+        return
+      }
+      source.drawImage(image, 0, 0, width, height)
+      const pixels = source.getImageData(0, 0, width, height)
+      const radius = Math.max(1, Math.round(aura.thickness * 0.6))
+      const [red, green, blue] = SPECTRAL_RGB[aura.color]
+      const halo = source.createImageData(width, height)
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const index = (y * width + x) * 4
+          if ((pixels.data[index + 3] ?? 0) > 24) {
+            continue
+          }
+          let near = false
+          for (let dy = -radius; dy <= radius && !near; dy += 1) {
+            for (let dx = -radius; dx <= radius; dx += 1) {
+              if (dx * dx + dy * dy > radius * radius) {
+                continue
+              }
+              const nx = x + dx
+              const ny = y + dy
+              if (nx < 0 || ny < 0 || nx >= width || ny >= height) {
+                continue
+              }
+              if ((pixels.data[(ny * width + nx) * 4 + 3] ?? 0) > 24) {
+                near = true
+                break
+              }
+            }
+          }
+          if (!near) {
+            continue
+          }
+          halo.data[index] = red
+          halo.data[index + 1] = green
+          halo.data[index + 2] = blue
+          halo.data[index + 3] = 210
+        }
+      }
+      mask.current = halo
+      maskKey.current = key
+      paint()
+    }
+    image.src = src
+    return () => {
+      cancelled = true
+    }
+  }, [aura.color, aura.enabled, aura.effect, aura.intensity, aura.thickness, elapsedMs, reducedMotion, src])
+
+  if (!aura.enabled) {
+    return null
+  }
+  return <canvas className="pointer-events-none absolute inset-0 h-full w-full" data-testid="prime-aura" ref={canvasRef} />
+}
+
 export function HomunculusStage({
   avatar,
+  aura,
+  elapsedMs,
   faceUrl,
+  reducedMotion,
   scale,
   offsetX,
   offsetY,
@@ -23,7 +143,10 @@ export function HomunculusStage({
   onFrame,
 }: {
   avatar: 'male' | 'female'
+  aura: PrimePrescription['homunculus']['aura']
+  elapsedMs: number
   faceUrl: string | null
+  reducedMotion: boolean
   scale: number
   offsetX: number
   offsetY: number
@@ -101,6 +224,12 @@ export function HomunculusStage({
       className={`pointer-events-none absolute inset-x-[24%] bottom-[24%] top-[28%] flex items-center justify-center ${placing ? 'z-[28]' : 'z-10'}`}
     >
       <div className="relative aspect-[9/16] h-full">
+        <SilhouetteAura
+          aura={aura}
+          elapsedMs={elapsedMs}
+          reducedMotion={reducedMotion}
+          src={avatar === 'female' ? '/prime/avatars/female.png' : '/prime/avatars/male.png'}
+        />
         <img
           alt=""
           className="h-full w-full object-contain"

@@ -14,6 +14,8 @@ export class PrimeSpatialAudioEngine {
   private oscillators: OscillatorNode[] = []
   private musicElement: HTMLAudioElement | null = null
   private musicSource: MediaElementAudioSourceNode | null = null
+  private cymaticGain: GainNode | null = null
+  private musicGain: GainNode | null = null
   spatialMode: 'hrtf' | 'stereo' = 'stereo'
   private musicTime = 0
   private musicShouldContinue = false
@@ -56,6 +58,7 @@ export class PrimeSpatialAudioEngine {
     const cymaticGain = context.createGain()
     cymaticGain.gain.value = clampUnit(audio.cymaticGain, CYMATIC_GAIN_MAX)
     cymaticGain.connect(shelf)
+    this.cymaticGain = cymaticGain
 
     const hrtfAvailable = typeof context.createPanner === 'function'
     this.spatialMode = resolveSpatialMode(audio.outputProfile, audio.spatialMode, hrtfAvailable)
@@ -89,6 +92,7 @@ export class PrimeSpatialAudioEngine {
     }
     const gain = this.context.createGain()
     gain.gain.value = clampUnit(prescription.audio.musicGain, MUSIC_GAIN_MAX)
+    this.musicGain = gain
     try {
       element.crossOrigin = 'anonymous'
       this.musicSource = this.context.createMediaElementSource(element)
@@ -105,6 +109,22 @@ export class PrimeSpatialAudioEngine {
       this.musicShouldContinue = false
       return 'element' as const
     }
+  }
+
+  setGains(cymatic: number, music: number) {
+    const now = this.context?.currentTime ?? 0
+    const ramp = (node: GainNode | null, value: number, max: number) => {
+      if (!node) return
+      const next = clampUnit(value, max)
+      node.gain.cancelScheduledValues(now)
+      if (this.context?.state === 'running') {
+        node.gain.linearRampToValueAtTime(next, now + 0.08)
+      } else {
+        node.gain.setValueAtTime(next, now)
+      }
+    }
+    ramp(this.cymaticGain, cymatic, CYMATIC_GAIN_MAX)
+    ramp(this.musicGain, music, MUSIC_GAIN_MAX)
   }
 
   async suspend() {
@@ -161,6 +181,8 @@ export class PrimeSpatialAudioEngine {
       this.musicElement.src = ''
     }
     this.musicElement = null
+    this.cymaticGain = null
+    this.musicGain = null
     if (this.context) {
       void this.context.close()
       this.context = null
