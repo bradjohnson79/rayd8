@@ -347,7 +347,7 @@ export function PrimeSessionPage() {
   }, [isSignedIn])
 
   useEffect(() => {
-    if (adminPreview || !isPrimeClientEnabled() || authStatus !== 'signed-in') {
+    if (adminPreview || authStatus !== 'signed-in') {
       setAccountPlan(null)
       setAccountPlanChecked(false)
       return
@@ -395,10 +395,6 @@ export function PrimeSessionPage() {
     } catch {
       setSaved([])
     }
-  }
-
-  if (!isPrimeClientEnabled() && !adminPreview) {
-    return <Navigate replace to="/" />
   }
 
   if (!isLoaded) {
@@ -1395,6 +1391,17 @@ export function PrimeSessionPage() {
   if (view === 'composer') {
     return (
       <>
+      {adminPreview ? null : (
+        <div className="flex justify-start bg-[#070b10] px-4 pt-3">
+          <button
+            className="rounded-full border border-white/15 bg-black/45 px-3 py-1.5 text-xs text-white/85 hover:bg-black/70"
+            onClick={() => navigate('/dashboard#prime')}
+            type="button"
+          >
+            Back to dashboard
+          </button>
+        </div>
+      )}
       <PrimeComposer
         appearance={
           appearanceReady ? (
@@ -1523,7 +1530,7 @@ export function PrimeSessionPage() {
         elapsedMs={clock.elapsed}
         onExit={() => {
           stopPlayback()
-          navigate('/dashboard')
+          navigate('/dashboard#prime')
         }}
         onPatch={commitLive}
         onPause={() => void togglePlayback()}

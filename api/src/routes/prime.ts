@@ -16,7 +16,7 @@ import { readCandidateCollection, readCandidateSigil } from '../modules/prime/ca
 import { loadPublishedArtwork } from '../modules/prime/foundryPersistence.js'
 import { listSavedSessions, publishedAgentCatalog, readSavedSession, saveSession, selectableSigils } from '../modules/prime/savedSessions.js'
 import { primePlanAllowed } from '../modules/prime/core/access.js'
-import { primeIsOpen, rejectPrimeDisabled } from '../modules/prime/primeGate.js'
+import { primeIsOpen } from '../modules/prime/primeGate.js'
 import { env } from '../env.js'
 
 const faceSchema = z.object({
@@ -48,9 +48,6 @@ function requireUser(
 
 export const primeRoutes: FastifyPluginAsync = async (app) => {
   app.addHook('preHandler', async (request, reply) => {
-    if (!primeIsOpen()) {
-      return rejectPrimeDisabled(reply)
-    }
     if (!request.auth?.userId) {
       return sendAuthRequired(reply)
     }
@@ -60,16 +57,10 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
   })
 
   app.get('/v1/prime/status', async (_request, reply) => {
-    if (!primeIsOpen()) {
-      return rejectPrimeDisabled(reply)
-    }
     return { enabled: true }
   })
 
   app.get('/v1/prime/sigils/selectable', async (request, reply) => {
-    if (!primeIsOpen()) {
-      return rejectPrimeDisabled(reply)
-    }
     if (!requireUser(request, reply)) {
       return
     }
@@ -111,9 +102,6 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
   })
 
   app.get('/v1/prime/sigils/:code/artwork', async (request, reply) => {
-    if (!primeIsOpen()) {
-      return rejectPrimeDisabled(reply)
-    }
     if (!requireUser(request, reply)) {
       return
     }
@@ -135,9 +123,6 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
   })
 
   app.get('/v1/prime/sessions', async (request, reply) => {
-    if (!primeIsOpen()) {
-      return rejectPrimeDisabled(reply)
-    }
     const userId = requireUser(request, reply)
     if (!userId) {
       return
@@ -157,9 +142,6 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
   })
 
   app.get('/v1/prime/sessions/:sessionId', async (request, reply) => {
-    if (!primeIsOpen()) {
-      return rejectPrimeDisabled(reply)
-    }
     const userId = requireUser(request, reply)
     if (!userId) {
       return
@@ -176,9 +158,6 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
   })
 
   app.post('/v1/prime/sessions', async (request, reply) => {
-    if (!primeIsOpen()) {
-      return rejectPrimeDisabled(reply)
-    }
     const userId = requireUser(request, reply)
     if (!userId) {
       return
@@ -198,9 +177,6 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
   })
 
   app.get('/v1/prime/prescription/default', async (request, reply) => {
-    if (!primeIsOpen()) {
-      return rejectPrimeDisabled(reply)
-    }
     if (!requireUser(request, reply)) {
       return
     }
@@ -208,9 +184,6 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
   })
 
   app.get('/v1/prime/sigils/published', async (request, reply) => {
-    if (!primeIsOpen()) {
-      return rejectPrimeDisabled(reply)
-    }
     if (!requireUser(request, reply)) {
       return
     }
@@ -226,9 +199,6 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
   })
 
   app.post('/v1/prime/sigils/retrieve', async (request, reply) => {
-    if (!primeIsOpen()) {
-      return rejectPrimeDisabled(reply)
-    }
     if (!requireUser(request, reply)) {
       return
     }
@@ -256,9 +226,6 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
   })
 
   app.post('/v1/prime/agent/compose', async (request, reply) => {
-    if (!primeIsOpen()) {
-      return rejectPrimeDisabled(reply)
-    }
     if (!requireUser(request, reply)) {
       return
     }
@@ -271,9 +238,6 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
   })
 
   app.post('/v1/prime/agent/propose', async (request, reply) => {
-    if (!primeIsOpen()) {
-      return rejectPrimeDisabled(reply)
-    }
     const userId = requireUser(request, reply)
     if (!userId) {
       return
@@ -312,9 +276,6 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
   })
 
   app.post('/v1/prime/agent/turn', async (request, reply) => {
-    if (!primeIsOpen()) {
-      return rejectPrimeDisabled(reply)
-    }
     const userId = requireUser(request, reply)
     if (!userId) {
       return
@@ -446,9 +407,6 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
   })
 
   app.post('/v1/prime/agent/adjust', async (request, reply) => {
-    if (!primeIsOpen()) {
-      return rejectPrimeDisabled(reply)
-    }
     const userId = requireUser(request, reply)
     if (!userId) {
       return
@@ -499,9 +457,6 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
   })
 
   app.post('/v1/prime/faces', async (request, reply) => {
-    if (!primeIsOpen()) {
-      return rejectPrimeDisabled(reply)
-    }
     const userId = requireUser(request, reply)
     if (!userId) {
       return
@@ -515,6 +470,9 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
     if (bytes.length > 1_500_000) {
       return reply.code(400).send({ error: 'Face image is too large.' })
     }
+    if (env.NODE_ENV === 'production') {
+      return reply.code(404).send({ error: 'Prime face storage is development-only.' })
+    }
     const key = `faces/${userId}.webp`
     writePrimeAsset(env.NODE_ENV, key, bytes)
     faces.set(userId, { avatar: body.avatar, storageKey: key })
@@ -522,15 +480,12 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
   })
 
   app.get('/v1/prime/faces/current', async (request, reply) => {
-    if (!primeIsOpen()) {
-      return rejectPrimeDisabled(reply)
-    }
     const userId = requireUser(request, reply)
     if (!userId) {
       return
     }
     const face = faces.get(userId)
-    if (!face) {
+    if (!face || env.NODE_ENV === 'production') {
       return { face: null }
     }
     const bytes = readPrimeAsset(env.NODE_ENV, face.storageKey)
@@ -543,15 +498,12 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
   })
 
   app.delete('/v1/prime/faces/current', async (request, reply) => {
-    if (!primeIsOpen()) {
-      return rejectPrimeDisabled(reply)
-    }
     const userId = requireUser(request, reply)
     if (!userId) {
       return
     }
     const face = faces.get(userId)
-    if (face) {
+    if (face && env.NODE_ENV !== 'production') {
       deletePrimeAsset(env.NODE_ENV, face.storageKey)
       faces.delete(userId)
     }
@@ -559,9 +511,6 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
   })
 
   app.get('/v1/prime/music-token', async (request, reply) => {
-    if (!primeIsOpen()) {
-      return rejectPrimeDisabled(reply)
-    }
     if (!requireUser(request, reply)) {
       return
     }

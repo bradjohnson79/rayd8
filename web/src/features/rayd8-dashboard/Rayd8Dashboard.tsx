@@ -74,7 +74,7 @@ interface Rayd8DashboardProps {
   forcedPlan?: PlaybackPlanInput
 }
 
-type SectionTone = 'amrita' | 'expansion' | 'hamsa' | 'premium' | 'regen'
+type SectionTone = 'amrita' | 'expansion' | 'hamsa' | 'premium' | 'prime' | 'regen'
 const clerkEnabled = Boolean(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY)
 const DASHBOARD_EXPERIENCES: Experience[] = ['expansion', 'premium', 'regen']
 const GUIDE_MODAL_TRANSITION_MS = 220
@@ -1020,6 +1020,7 @@ function MemberDashboardLaunchpad({
           onStart={handleHamsaStart}
         />
       ) : null}
+      {isAmritaMember ? <PrimeDashboardSection onOpen={() => navigate('/prime')} /> : null}
       {adminExperience || !membershipHydrated ? null : isAmritaMember ? (
         <AmritaDashboardSection onOpen={handleAmritaMainMenuOpen} />
       ) : resolvedMembershipPlan === 'regen' ? null : (
@@ -1085,6 +1086,33 @@ function HamsaDashboardSection({
       tags={hamsaFeatureCallouts.slice(0, 3)}
       title={hamsaPreviewCopy.title}
       tone="hamsa"
+    />
+  )
+}
+
+function PrimeDashboardSection({ onOpen }: { onOpen: () => void }) {
+  return (
+    <ExperienceSection
+      bodyPrimary="RAYD8® Prime introduces a personalized approach to the RAYD8 experience through an intelligent session configuration system. Communicate your intentions with the Prime Agent and create customized sessions featuring intention-specific RAYD8 Image Glyphs, Assumption Sigils, personalized appearance, Cymatics, meditation audio and configurable visual effects."
+      bodySecondary="Choose an AI-guided session or manually configure your experience through the RAYD8 Prime Control Panel."
+      ctaLabel="Open RAYD8 Prime"
+      ctaTone="active"
+      id="prime"
+      imageAlt="RAYD8 Prime session visualizer"
+      imageSrc="/prime/session-card.jpg"
+      onClick={onOpen}
+      showcaseSubtitle="Personalized session"
+      showcaseTitle="RAYD8® PRIME"
+      tags={[
+        'AI-Guided Sessions',
+        'Personalized Image Glyphs',
+        'Assumption Sigils',
+        'Personalized Appearance',
+        'Meditation Audio',
+        'Custom Session Configuration',
+      ]}
+      title="RAYD8® Prime"
+      tone="prime"
     />
   )
 }
@@ -1638,6 +1666,8 @@ function SectionBackground({ tone }: { tone: SectionTone }) {
   const toneClasses: Record<SectionTone, string> = {
     amrita:
       'bg-[radial-gradient(circle_at_18%_24%,rgba(34,211,238,0.22),transparent_26%),radial-gradient(circle_at_74%_20%,rgba(168,85,247,0.26),transparent_28%),radial-gradient(circle_at_62%_72%,rgba(16,185,129,0.18),transparent_30%),linear-gradient(180deg,#02040a_0%,#090d1b_48%,#05070d_100%)]',
+    prime:
+      'bg-[radial-gradient(circle_at_22%_20%,rgba(251,191,36,0.22),transparent_28%),radial-gradient(circle_at_74%_28%,rgba(99,102,241,0.28),transparent_30%),linear-gradient(180deg,#07060c_0%,#120c18_52%,#07060d_100%)]',
     expansion:
       'bg-[radial-gradient(circle_at_72%_22%,rgba(59,130,246,0.34),transparent_26%),radial-gradient(circle_at_18%_78%,rgba(14,165,233,0.18),transparent_34%),linear-gradient(180deg,#03060b_0%,#09101a_100%)]',
     hamsa:
@@ -1674,6 +1704,8 @@ function ExperienceShowcase({
   const toneGlowClasses: Record<SectionTone, string> = {
     amrita:
       'before:bg-[radial-gradient(circle_at_50%_50%,rgba(129,140,248,0.42),transparent_62%)] after:border-cyan-200/30',
+    prime:
+      'before:bg-[radial-gradient(circle_at_50%_50%,rgba(251,191,36,0.36),transparent_62%)] after:border-amber-100/30',
     expansion:
       'before:bg-[radial-gradient(circle_at_50%_50%,rgba(96,165,250,0.54),transparent_62%)] after:border-sky-200/35',
     hamsa:

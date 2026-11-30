@@ -32,6 +32,17 @@ describe('prime access', () => {
     ).toBe(true)
   })
 
+  it('keeps member Prime routes open while Foundry stays closed', () => {
+    const member = readFileSync(new URL('../../../routes/prime.ts', import.meta.url), 'utf8')
+    const foundry = readFileSync(new URL('../../../routes/admin/primeFoundry.ts', import.meta.url), 'utf8')
+    const server = readFileSync(new URL('../../../server.ts', import.meta.url), 'utf8')
+    expect(member).not.toContain('rejectPrimeDisabled')
+    expect(member).toContain("RAYD8 Prime is included with RAYD8 Amrita.")
+    expect(member).toContain('Candidate sigils are not available.')
+    expect(foundry).toContain('rejectPrimeDisabled')
+    expect(server).toContain('if (isPrimeEnabled(env))')
+  })
+
   it('includes Prime with Amrita and not with REGEN', () => {
     expect(primePlanAllowed('amrita', 'member')).toBe(true)
     expect(primePlanAllowed('regen', 'member')).toBe(false)

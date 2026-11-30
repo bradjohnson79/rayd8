@@ -3,6 +3,7 @@ export const dashboardSectionIds = [
   'premium',
   'regen',
   'hamsa',
+  'prime',
   'amrita',
 ] as const
 
