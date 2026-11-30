@@ -184,7 +184,7 @@ function titleName(file: string) {
     .replace(/\bEmf\b/g, 'EMF')
 }
 
-function keywordsFor(file: string, name: string, extra: string[] = []) {
+function keywordsFor(_file: string, name: string, extra: string[] = []) {
   const fromName = tokenize(name).map(fold).filter((token) => token.length > 2 && !GENERIC.has(token))
   return [...new Set([...fromName, ...extra.map(fold)])]
 }

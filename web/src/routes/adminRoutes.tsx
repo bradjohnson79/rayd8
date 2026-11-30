@@ -131,11 +131,6 @@ const SigilFoundryPage = lazy(() =>
     default: module.SigilFoundryPage,
   })),
 )
-const PrimeSessionPage = lazy(() =>
-  import('../features/prime/PrimeSessionPage').then((module) => ({
-    default: module.PrimeSessionPage,
-  })),
-)
 const AdminSeoReportViewerPage = lazy(() =>
   import('../pages/admin/admin-tools/SeoReportViewer').then((module) => ({
     default: module.AdminSeoReportViewerPage,

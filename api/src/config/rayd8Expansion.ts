@@ -43,6 +43,9 @@ export const SHARED_AUDIO_ASSET_IDS = [
   '1uhVrH02IjQZ02cd9oS2rh76Jsup0102Bdhbbjkpla86HGU',
   '01AdpMIKawyRvpldKwLd2wVH7BS01ToIOQ00meJDLijJhw',
   'BJxMoeikD00SCznuoOvXx246Tf00YIJ1T24LLwPLdUPwM',
+  'iNpljr4DL00s9Yu4CXCdUbUIIISHyApr4fsdFx3FffF00',
+  'Rnx1Ju5AGi1bTP3ZDj5W012aszGestQKjsauZS1miTW4',
+  '02gJZQRwUYioAEJaWr01hE7rOrAuyOL9WTsHkqFVOG3fE',
 ] as const
 
 const expansionAssetIds = new Set<string>(EXPANSION_VIDEO_ASSET_IDS)

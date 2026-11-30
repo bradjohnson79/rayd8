@@ -74,6 +74,18 @@ export const SHARED_AUDIO_TRACKS = {
     label: 'Monastic Soul Awakening',
     assetId: 'BJxMoeikD00SCznuoOvXx246Tf00YIJ1T24LLwPLdUPwM',
   },
+  thetaImmersion: {
+    label: 'Theta Immersion',
+    assetId: 'iNpljr4DL00s9Yu4CXCdUbUIIISHyApr4fsdFx3FffF00',
+  },
+  himalayanSanctuary: {
+    label: 'Himalayan Sanctuary',
+    assetId: 'Rnx1Ju5AGi1bTP3ZDj5W012aszGestQKjsauZS1miTW4',
+  },
+  infiniteRadiance: {
+    label: 'Infinite Radiance',
+    assetId: '02gJZQRwUYioAEJaWr01hE7rOrAuyOL9WTsHkqFVOG3fE',
+  },
 } as const
 
 export const SESSION_VIDEO_MODE_MAPS: Record<
