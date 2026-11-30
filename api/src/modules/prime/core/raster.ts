@@ -1,4 +1,5 @@
-import { deflateSync } from 'node:zlib'
+import { deflateSync, inflateSync } from 'node:zlib'
+import { strokesForPlan, type DesignPlan } from './geometryFamilies.js'
 import { designSpecFromCode, type DesignSpec, type SigilDomain } from './svg.js'
 
 const CRC_TABLE = (() => {
@@ -51,6 +52,108 @@ export function encodePng(rgba: Uint8Array, width: number, height: number) {
     chunk('IEND', Buffer.alloc(0)),
   ])
   return png
+}
+
+function paeth(left: number, up: number, upLeft: number) {
+  const estimate = left + up - upLeft
+  const leftDistance = Math.abs(estimate - left)
+  const upDistance = Math.abs(estimate - up)
+  const upLeftDistance = Math.abs(estimate - upLeft)
+  if (leftDistance <= upDistance && leftDistance <= upLeftDistance) return left
+  if (upDistance <= upLeftDistance) return up
+  return upLeft
+}
+
+export function decodePng(png: Buffer): { rgba: Uint8Array; width: number; height: number } | null {
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+  if (png.length < 8 || !png.subarray(0, 8).equals(signature)) return null
+  let offset = 8
+  let width = 0
+  let height = 0
+  let bitDepth = 0
+  let colorType = -1
+  let interlace = 0
+  const idat: Buffer[] = []
+  while (offset + 12 <= png.length) {
+    const length = png.readUInt32BE(offset)
+    const type = png.subarray(offset + 4, offset + 8).toString('ascii')
+    const dataStart = offset + 8
+    const dataEnd = dataStart + length
+    if (dataEnd + 4 > png.length) return null
+    const data = png.subarray(dataStart, dataEnd)
+    if (type === 'IHDR' && data.length >= 13) {
+      width = data.readUInt32BE(0)
+      height = data.readUInt32BE(4)
+      bitDepth = data[8] ?? 0
+      colorType = data[9] ?? -1
+      interlace = data[12] ?? 0
+    } else if (type === 'IDAT') {
+      idat.push(Buffer.from(data))
+    } else if (type === 'IEND') {
+      break
+    }
+    offset = dataEnd + 4
+  }
+  if (width < 1 || height < 1 || bitDepth !== 8 || interlace !== 0) return null
+  const channels = colorType === 6 ? 4 : colorType === 2 ? 3 : colorType === 4 ? 2 : colorType === 0 ? 1 : 0
+  if (!channels) return null
+  let inflated: Buffer
+  try {
+    inflated = inflateSync(Buffer.concat(idat))
+  } catch {
+    return null
+  }
+  const stride = width * channels
+  if (inflated.length < (stride + 1) * height) return null
+  const raw = Buffer.alloc(stride * height)
+  for (let y = 0; y < height; y += 1) {
+    const filter = inflated[y * (stride + 1)] ?? 0
+    const source = y * (stride + 1) + 1
+    const row = y * stride
+    for (let x = 0; x < stride; x += 1) {
+      const value = inflated[source + x] ?? 0
+      const left = x >= channels ? raw[row + x - channels]! : 0
+      const up = y > 0 ? raw[row - stride + x]! : 0
+      const upLeft = y > 0 && x >= channels ? raw[row - stride + x - channels]! : 0
+      let decoded = value
+      if (filter === 1) decoded = (value + left) & 255
+      else if (filter === 2) decoded = (value + up) & 255
+      else if (filter === 3) decoded = (value + Math.floor((left + up) / 2)) & 255
+      else if (filter === 4) decoded = (value + paeth(left, up, upLeft)) & 255
+      else if (filter !== 0) return null
+      raw[row + x] = decoded
+    }
+  }
+  const rgba = new Uint8Array(width * height * 4)
+  for (let pixel = 0; pixel < width * height; pixel += 1) {
+    const source = pixel * channels
+    const target = pixel * 4
+    if (colorType === 6) {
+      rgba.set(raw.subarray(source, source + 4), target)
+    } else if (colorType === 2) {
+      rgba[target] = raw[source]!
+      rgba[target + 1] = raw[source + 1]!
+      rgba[target + 2] = raw[source + 2]!
+      rgba[target + 3] = 255
+    } else if (colorType === 0) {
+      const gray = raw[source]!
+      rgba[target] = gray
+      rgba[target + 1] = gray
+      rgba[target + 2] = gray
+      rgba[target + 3] = 255
+    } else {
+      const gray = raw[source]!
+      rgba[target] = gray
+      rgba[target + 1] = gray
+      rgba[target + 2] = gray
+      rgba[target + 3] = raw[source + 1]!
+    }
+  }
+  return { rgba, width, height }
+}
+
+export function pngAsSvg(png: Buffer, width: number, height: number) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><image href="data:image/png;base64,${png.toString('base64')}" width="${width}" height="${height}"/></svg>`
 }
 
 function setPixel(rgba: Uint8Array, width: number, x: number, y: number, color: [number, number, number, number]) {
@@ -114,6 +217,38 @@ export function renderSpecRgba(spec: DesignSpec, size = 1024) {
   return rgba
 }
 
+export function rasterizeStrokes(strokes: Array<{ points: Array<[number, number]>; width: number }>, size = 1024) {
+  const rgba = new Uint8Array(size * size * 4)
+  const scale = size / 1024
+  const color: [number, number, number, number] = [244, 247, 251, 255]
+  for (const entry of strokes) {
+    const radius = Math.max(1, Math.round((entry.width / 2) * scale))
+    for (let index = 1; index < entry.points.length; index += 1) {
+      const [x0, y0] = entry.points[index - 1]!
+      const [x1, y1] = entry.points[index]!
+      const length = Math.hypot((x1 - x0) * scale, (y1 - y0) * scale)
+      const steps = Math.max(1, Math.ceil(length))
+      for (let step = 0; step <= steps; step += 1) {
+        const t = step / steps
+        const x = (x0 + (x1 - x0) * t) * scale
+        const y = (y0 + (y1 - y0) * t) * scale
+        for (let dy = -radius; dy <= radius; dy += 1) {
+          for (let dx = -radius; dx <= radius; dx += 1) {
+            if (dx * dx + dy * dy > radius * radius) continue
+            setPixel(rgba, size, Math.round(x + dx), Math.round(y + dy), color)
+          }
+        }
+      }
+    }
+  }
+  return rgba
+}
+
+export function localFamilyRaster(plan: DesignPlan, size = 1024) {
+  const rgba = rasterizeStrokes(strokesForPlan(plan), size)
+  return { rgba, png: encodePng(rgba, size, size), width: size, height: size }
+}
+
 export function localSvgRaster(code: string, domain: SigilDomain, size = 1024) {
   const rgba = renderSpecRgba(designSpecFromCode(code, domain), size)
   return { rgba, png: encodePng(rgba, size, size), width: size, height: size }
@@ -172,5 +307,116 @@ export function inspectAlpha(rgba: Uint8Array, width: number, height: number): A
     reasons.push('baked checkerboard')
   }
 
+  let marginOpaque = 0
+  let marginSamples = 0
+  const margin = Math.max(1, Math.floor(Math.min(width, height) * 0.02))
+  for (let y = 0; y < height; y += sample) {
+    for (let x = 0; x < width; x += sample) {
+      const onMargin = x < margin || y < margin || x >= width - margin || y >= height - margin
+      if (!onMargin) continue
+      marginSamples += 1
+      if (pixel(rgba, width, x, y)[3] > 250) marginOpaque += 1
+    }
+  }
+  if (marginSamples > 0 && marginOpaque / marginSamples > 0.7) {
+    reasons.push('opaque margin')
+  }
+  if (opaque === 0) {
+    let ink = 0
+    for (let index = 3; index < rgba.length && ink < 8; index += 16) {
+      if ((rgba[index] ?? 0) > 20) ink += 1
+    }
+    if (ink < 8) reasons.push('artwork missing')
+  }
+
   return { ok: reasons.length === 0, reasons }
+}
+
+export function clearSolidBackground(rgba: Uint8Array, width: number, height: number) {
+  const output = new Uint8Array(rgba)
+  const seed = pixel(rgba, width, 0, 0)
+  if (seed[3] < 20) return output
+  const close = (x: number, y: number) => {
+    const entry = pixel(output, width, x, y)
+    return (
+      entry[3] > 200 &&
+      Math.abs(entry[0] - seed[0]) < 18 &&
+      Math.abs(entry[1] - seed[1]) < 18 &&
+      Math.abs(entry[2] - seed[2]) < 18
+    )
+  }
+  const queue: Array<[number, number]> = []
+  for (let x = 0; x < width; x += 1) {
+    queue.push([x, 0], [x, height - 1])
+  }
+  for (let y = 0; y < height; y += 1) {
+    queue.push([0, y], [width - 1, y])
+  }
+  const seen = new Uint8Array(width * height)
+  while (queue.length > 0) {
+    const next = queue.pop()
+    if (!next) break
+    const [x, y] = next
+    if (x < 0 || y < 0 || x >= width || y >= height) continue
+    const index = y * width + x
+    if (seen[index] || !close(x, y)) continue
+    seen[index] = 1
+    output[index * 4 + 3] = 0
+    queue.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1])
+  }
+  return output
+}
+
+export interface ArtworkGeometryReport {
+  transparencyOk: boolean
+  transparencyReasons: string[]
+  centered: boolean
+  clipped: boolean
+  marginClear: boolean
+  administratorOnly: readonly ['symbolic relevance', 'visual distinctiveness', 'small-size readability', 'artistic consistency']
+  uniquenessScore: null
+  note: string
+}
+
+export function evaluateArtworkGeometry(rgba: Uint8Array, width: number, height: number): ArtworkGeometryReport {
+  const alpha = inspectAlpha(rgba, width, height)
+  let weight = 0
+  let sumX = 0
+  let sumY = 0
+  let clipped = false
+  const inset = Math.max(1, Math.floor(Math.min(width, height) * 0.03))
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if ((rgba[(y * width + x) * 4 + 3] ?? 0) < 20) continue
+      weight += 1
+      sumX += x
+      sumY += y
+      if (x < inset || y < inset || x >= width - inset || y >= height - inset) clipped = true
+    }
+  }
+  const centerX = width / 2
+  const centerY = height / 2
+  const dx = weight > 0 ? sumX / weight - centerX : centerX
+  const dy = weight > 0 ? sumY / weight - centerY : centerY
+  const centered = weight > 0 && Math.hypot(dx, dy) <= Math.min(width, height) * 0.18
+  return {
+    transparencyOk: alpha.ok,
+    transparencyReasons: alpha.reasons,
+    centered,
+    clipped,
+    marginClear: !clipped && !alpha.reasons.includes('opaque margin'),
+    administratorOnly: ['symbolic relevance', 'visual distinctiveness', 'small-size readability', 'artistic consistency'],
+    uniquenessScore: null,
+    note: 'Deterministic checks cover transparency, margins, and clipping. They do not prove symbolic uniqueness.',
+  }
+}
+
+export function processImageMaster(rgba: Uint8Array, width: number, height: number) {
+  let current = rgba
+  let report = inspectAlpha(current, width, height)
+  if (!report.ok && (report.reasons.includes('opaque corners') || report.reasons.includes('solid plate'))) {
+    current = clearSolidBackground(current, width, height)
+    report = inspectAlpha(current, width, height)
+  }
+  return { rgba: current, png: encodePng(current, width, height), width, height, report }
 }

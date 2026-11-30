@@ -47,6 +47,7 @@ export function PrimeAgentPanel({
   onUserMessage,
   open,
   canUndo = false,
+  playback = 'waiting',
   requestAdjust,
   requestTurn,
 }: {
@@ -61,7 +62,8 @@ export function PrimeAgentPanel({
   onUserMessage?: (text: string) => void
   open?: boolean
   canUndo?: boolean
-  requestAdjust?: (text: string, signal: AbortSignal) => Promise<{ proposal: PrimePrescription | null; reason: string | null; deferred: string[]; revision?: number }>
+  playback?: 'waiting' | 'running' | 'paused'
+  requestAdjust?: (text: string, signal: AbortSignal) => Promise<{ proposal: PrimePrescription | null; reason: string | null; deferred: string[]; revision?: number; undo?: boolean }>
   requestTurn: (messages: AgentMessage[], signal: AbortSignal) => Promise<AgentTurn>
 }) {
   const [internalOpen, setInternalOpen] = useState(layout === 'inline')
@@ -85,6 +87,7 @@ export function PrimeAgentPanel({
   const [turn, setTurn] = useState<AgentTurn | null>(null)
   const [pending, setPending] = useState<PrimePrescription | null>(null)
   const abortRef = useRef<AbortController | null>(null)
+  useEffect(() => () => abortRef.current?.abort(), [])
 
   const [adjustNotice, setAdjustNotice] = useState('')
   const [adjustProposal, setAdjustProposal] = useState<PrimePrescription | null>(null)
@@ -134,6 +137,13 @@ export function PrimeAgentPanel({
       try {
         const result = await requestAdjust(content, controller.signal)
         if (controller.signal.aborted) {
+          return
+        }
+        if (result.undo) {
+          onUndo?.()
+          setAdjustProposal(null)
+          setAdjustNotice(result.reason ?? 'The previous applied session was restored.')
+          setMessages([...history, { role: 'assistant', content: result.reason ?? 'The previous applied session was restored.' }])
           return
         }
         setAdjustProposal(result.proposal)
@@ -194,7 +204,11 @@ export function PrimeAgentPanel({
           </div>
           <p className="mt-2 text-xs text-white/60">
             {mode === 'adjust'
-              ? 'Ask for a change to the running session. Apply Changes is required, and closing this chat leaves playback running.'
+              ? playback === 'running'
+                ? 'Ask for a change to the running session. Apply Changes is required, and closing this chat leaves playback running.'
+                : playback === 'paused'
+                  ? 'Ask for a change. Apply Changes is required. Playback stays paused until Resume.'
+                  : 'Ask for a change. Apply Changes is required. Playback is still waiting.'
               : 'Describe an intention. Review the proposal, then use it as a draft. Apply and Start stay separate.'}
           </p>
           <div className="mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
@@ -213,10 +227,10 @@ export function PrimeAgentPanel({
             {adjustNotice ? <p className="text-xs text-white/70">{adjustNotice}</p> : null}
             {adjustProposal ? (
               <div className="flex flex-wrap gap-2">
-                <button className="rounded-full bg-white px-3 py-1 text-black" onClick={() => adjustRevision != null && onApplyChanges?.(adjustProposal, adjustRevision)} type="button">
+                <button className="min-h-11 rounded-full bg-white px-3 py-1 text-black" onClick={() => adjustRevision != null && onApplyChanges?.(adjustProposal, adjustRevision)} type="button">
                   Apply Changes
                 </button>
-                <button className="rounded-full bg-white/10 px-3 py-1" disabled={!canUndo} onClick={onUndo} type="button">
+                <button className="min-h-11 rounded-full bg-white/10 px-3 py-1" disabled={!canUndo} onClick={onUndo} type="button">
                   Undo Last Change
                 </button>
               </div>
@@ -263,18 +277,18 @@ export function PrimeAgentPanel({
             />
           </label>
           <div className="mt-2 flex flex-wrap gap-2">
-            <button className="rounded-full bg-white px-3 py-1 text-xs text-black" disabled={loading || composer.trim().length < 3} onClick={submit} type="button">
+            <button className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full bg-white px-4 text-sm text-black" disabled={loading || composer.trim().length < 3} onClick={submit} type="button">
               Send
             </button>
             <button
-              className="rounded-full bg-white/10 px-3 py-1 text-xs"
+              className="inline-flex min-h-11 items-center justify-center rounded-full bg-white/10 px-4 text-sm"
               onClick={() => abortRef.current?.abort()}
               type="button"
             >
               Cancel
             </button>
             <button
-              className="rounded-full bg-white/10 px-3 py-1 text-xs"
+              className="inline-flex min-h-11 items-center justify-center rounded-full bg-white/10 px-4 text-sm"
               disabled={loading || messages.every((message) => message.role !== 'user')}
               onClick={() => {
                 const history = [...messages]
@@ -291,7 +305,7 @@ export function PrimeAgentPanel({
               Retry
             </button>
             <button
-              className="rounded-full bg-white/10 px-3 py-1 text-xs"
+              className="inline-flex min-h-11 items-center justify-center rounded-full bg-white/10 px-4 text-sm"
               onClick={() => {
                 abortRef.current?.abort()
                 setMessages([])
@@ -303,7 +317,7 @@ export function PrimeAgentPanel({
             >
               Clear
             </button>
-            <button className="rounded-full bg-white/10 px-3 py-1 text-xs" onClick={() => setOpen(false)} type="button">
+            <button className="inline-flex min-h-11 items-center justify-center rounded-full bg-white/10 px-4 text-sm" onClick={() => setOpen(false)} type="button">
               Return to manual mode
             </button>
           </div>

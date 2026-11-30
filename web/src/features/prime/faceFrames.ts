@@ -48,8 +48,19 @@ function sameFrame(left: StoredFaceFrame, right: StoredFaceFrame) {
   return left.left === right.left && left.top === right.top && left.size === right.size
 }
 
+const PREVIOUS_FACE_FRAMES = [
+  {
+    male: { left: 42, top: 4.6, size: 16 },
+    female: { left: 41.5, top: 4.8, size: 16 },
+  },
+  {
+    male: { left: 43.1, top: 3.5, size: 13.8 },
+    female: { left: 42.3, top: 3.5, size: 14.5 },
+  },
+] as const
+
 function chooseFrame(avatar: 'male' | 'female', prescriptionFrame: StoredFaceFrame, stored?: StoredFaceFrame) {
-  if (!stored) {
+  if (!stored || PREVIOUS_FACE_FRAMES.some((retired) => sameFrame(stored, retired[avatar]))) {
     return prescriptionFrame
   }
   if (sameFrame(prescriptionFrame, DEFAULT_FACE_FRAMES[avatar]) && !sameFrame(stored, DEFAULT_FACE_FRAMES[avatar])) {

@@ -79,6 +79,7 @@ const previewItems = [
   { disabled: false, label: 'HAMSA', to: '/admin/hamsa' },
   { disabled: false, label: 'AMRITA', to: '/admin/amrita' },
   { disabled: false, label: 'Prime', to: '/admin/prime' },
+  { disabled: false, label: 'Sigil Foundry', to: '/admin/sigil-foundry' },
 ]
 
 function PreviewRouteSection({ onClose }: { onClose: () => void }) {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { elapsedMs } from '../../../../api/src/modules/prime/core/clock.ts'
 
 export function useSessionClock(frozenElapsedMs: number | null = null) {
@@ -42,7 +42,21 @@ export function useSessionClock(frozenElapsedMs: number | null = null) {
     return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [paused, running])
 
+  const readElapsed = useCallback(() => {
+    if (frozenElapsedMs !== null) {
+      return frozenElapsedMs
+    }
+    if (startedAt.current === null) {
+      return 0
+    }
+    const livePause = pauseStartedAt.current === null ? 0 : performance.now() - pauseStartedAt.current
+    return elapsedMs(performance.now(), startedAt.current, pausedAccumulatedMs.current + livePause)
+  }, [frozenElapsedMs])
+
   function start() {
+    if (startedAt.current !== null) {
+      return
+    }
     startedAt.current = performance.now()
     pausedAccumulatedMs.current = 0
     pauseStartedAt.current = null
@@ -77,5 +91,5 @@ export function useSessionClock(frozenElapsedMs: number | null = null) {
     setElapsed(0)
   }
 
-  return { elapsed, end, pause, paused, resume, running, start }
+  return { elapsed, end, pause, paused, readElapsed, resume, running, start }
 }

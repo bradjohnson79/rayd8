@@ -1,0 +1,13 @@
+---
+description: RAYD8 Prime is frozen. Do not edit it unless the current user message explicitly authorizes that change.
+alwaysApply: true
+---
+
+# RAYD8 Prime lock
+
+RAYD8 Prime is complete and locked. This covers the session stage, Prime Agent, image glyphs, assumption sigils, Sigil Foundry, honeycomb, music, appearance, face placement, and the Prime API.
+
+- Do not edit, reformat, regenerate, or refactor Prime files unless the current user message explicitly authorizes that change.
+- A general request to improve the app, clean up, or deploy is not authorization to change Prime.
+- Production stays closed. Do not set `PRIME_ALLOW_PRODUCTION` or `VITE_PRIME_ALLOW_PRODUCTION`, and do not enable Prime for the public.
+- Do not run Foundry generation, the publication script, or Prime database writes against production.

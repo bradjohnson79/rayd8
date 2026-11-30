@@ -77,6 +77,26 @@ export function buildHexLattice(width: number, height: number, size: number, max
   return cells
 }
 
+export function opaqueInkBounds(width: number, height: number, alphaAt: (x: number, y: number) => number) {
+  let minX = width
+  let minY = height
+  let maxX = -1
+  let maxY = -1
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (alphaAt(x, y) <= 16) continue
+      if (x < minX) minX = x
+      if (y < minY) minY = y
+      if (x > maxX) maxX = x
+      if (y > maxY) maxY = y
+    }
+  }
+  if (maxX < 0) {
+    return { x: 0, y: 0, width, height }
+  }
+  return { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 }
+}
+
 export function glyphFit(imageWidth: number, imageHeight: number, radius: number) {
   const hexWidth = radius * Math.sqrt(3)
   const fullWidthBand = radius

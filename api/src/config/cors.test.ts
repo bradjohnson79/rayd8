@@ -16,6 +16,11 @@ describe('buildCorsOptions EXTRA_CORS_ORIGIN', () => {
     expect(mod.allowedCorsOrigins).toContain('https://rayd8-staging.example.com')
     expect(mod.allowedCorsOrigins).toContain('https://rayd8.app')
     expect(mod.buildCorsOptions().origin).toContain('https://rayd8-staging.example.com')
+    expect(mod.buildCorsOptions().exposedHeaders).toEqual([
+      'x-rayd8-artwork-kind',
+      'x-rayd8-artwork-version',
+      'x-rayd8-artwork-cache',
+    ])
   })
 
   it('accepts comma-separated EXTRA_CORS_ORIGIN values', async () => {

@@ -26,15 +26,23 @@ const allowedCorsOrigins = Array.from(
  * the reliability test harness so the authenticated status matrix exercises
  * the exact production CORS contract.
  */
+export const ARTWORK_CACHE_HEADERS = [
+  'x-rayd8-artwork-kind',
+  'x-rayd8-artwork-version',
+  'x-rayd8-artwork-cache',
+] as const
+
 export function buildCorsOptions(): {
   allowedHeaders: string[]
   credentials: boolean
+  exposedHeaders: string[]
   methods: string[]
   origin: string[]
 } {
   return {
     allowedHeaders: ['Content-Type', 'Authorization', CORRELATION_ID_HEADER],
     credentials: true,
+    exposedHeaders: [...ARTWORK_CACHE_HEADERS],
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     origin: allowedCorsOrigins,
   }

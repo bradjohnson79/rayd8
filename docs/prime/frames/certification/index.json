@@ -1,0 +1,110 @@
+[
+  {
+    "code": "C-HARMONY-001",
+    "name": "Life Harmony",
+    "domain": "causal",
+    "version": 2,
+    "primaryFamily": "interlocking",
+    "secondaryFamily": "ribbon",
+    "file": "c-harmony-001.png"
+  },
+  {
+    "code": "E-RADIANCE-001",
+    "name": "Emotional Radiance",
+    "domain": "emotional",
+    "version": 2,
+    "primaryFamily": "radial",
+    "secondaryFamily": "floral",
+    "file": "e-radiance-001.png"
+  },
+  {
+    "code": "M-CONFIDENCE-001",
+    "name": "Mental Confidence",
+    "domain": "mental",
+    "version": 2,
+    "primaryFamily": "vertical-axis",
+    "secondaryFamily": "open",
+    "file": "m-confidence-001.png"
+  },
+  {
+    "code": "P-BREATH-002",
+    "name": "Nasal Clarity",
+    "domain": "physical",
+    "version": 2,
+    "primaryFamily": "crystalline",
+    "secondaryFamily": "vertical-axis",
+    "file": "p-breath-002.png"
+  },
+  {
+    "code": "P-BREATH-003",
+    "name": "Rib Expansion",
+    "domain": "physical",
+    "version": 2,
+    "primaryFamily": "waveform",
+    "secondaryFamily": "open",
+    "file": "p-breath-003.png"
+  },
+  {
+    "code": "P-BREATH-007",
+    "name": "Airway Openness",
+    "domain": "physical",
+    "version": 2,
+    "primaryFamily": "waveform",
+    "secondaryFamily": "open",
+    "file": "p-breath-007.png"
+  },
+  {
+    "code": "P-CIRCULATION-003",
+    "name": "Steady Pulse",
+    "domain": "physical",
+    "version": 3,
+    "primaryFamily": "harmonic",
+    "secondaryFamily": "horizontal-flow",
+    "file": "p-circulation-003.png"
+  },
+  {
+    "code": "P-CIRCULATION-005",
+    "name": "Limb Warmth",
+    "domain": "physical",
+    "version": 4,
+    "primaryFamily": "branching",
+    "secondaryFamily": "organic",
+    "file": "p-circulation-005.png"
+  },
+  {
+    "code": "P-CIRCULATION-008",
+    "name": "Blood Warmth",
+    "domain": "physical",
+    "version": 2,
+    "primaryFamily": "organic",
+    "secondaryFamily": "branching",
+    "file": "p-circulation-008.png"
+  },
+  {
+    "code": "P-CIRCULATION-009",
+    "name": "Peripheral Flow",
+    "domain": "physical",
+    "version": 2,
+    "primaryFamily": "branching",
+    "secondaryFamily": "open",
+    "file": "p-circulation-009.png"
+  },
+  {
+    "code": "P-SKIN-005",
+    "name": "Skin Warmth",
+    "domain": "physical",
+    "version": 2,
+    "primaryFamily": "contour",
+    "secondaryFamily": "open",
+    "file": "p-skin-005.png"
+  },
+  {
+    "code": "P-SLEEP-002",
+    "name": "Deep Rest",
+    "domain": "physical",
+    "version": 2,
+    "primaryFamily": "waveform",
+    "secondaryFamily": "open",
+    "file": "p-sleep-002.png"
+  }
+]

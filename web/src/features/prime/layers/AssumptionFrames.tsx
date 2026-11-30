@@ -1,11 +1,13 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { outlinePx } from '../../../../../api/src/modules/prime/core/amplification.ts'
+import { rasterStrokeReview } from '../../../../../api/src/modules/prime/core/alphaContour.ts'
 import { borderPresentation } from '../../../../../api/src/modules/prime/core/borderEffect.ts'
 import { rgbCss } from '../../../../../api/src/modules/prime/core/palette.ts'
 import { playlistIndex, slotOpacity } from '../../../../../api/src/modules/prime/core/rotation.ts'
-import { renderPilotSigil } from '../../../../../api/src/modules/prime/core/catalog.ts'
-import { renderContouredSigil } from '../../../../../api/src/modules/prime/core/svg.ts'
+import { renderContouredSigil, universalStrokeUnits } from '../../../../../api/src/modules/prime/core/svg.ts'
+import { assumptionFrameRequest, assumptionSigilCacheKey, artworkHash, recallArtwork, rememberArtwork } from '../../../../../api/src/modules/prime/core/artworkSeparation.ts'
 import type { PrimePrescription } from '../../../../../api/src/modules/prime/core/prescription.ts'
+import { apiBaseUrl } from '../../../services/api'
 
 const FRAME_CLASS: Record<keyof PrimePrescription['playlists'], string> = {
   mental: 'left-[4%] top-[3%]',
@@ -41,32 +43,112 @@ function cornerPoint(rect: DOMRect, stage: DOMRect, corner: Corner, hex: boolean
   return { x: x - stage.left, y: y - stage.top }
 }
 
-function svgUrl(code: string, domain: 'physical' | 'emotional' | 'mental' | 'causal', amplification: number) {
-  const rendered = renderPilotSigil({
-    publicCode: code,
-    name: code,
-    domain,
-    category: 'session',
-    description: 'Session sigil',
-    assumptionStatement: 'I am established in this assumption.',
-    primaryKeywords: ['assumption'],
-    secondaryKeywords: [],
-    semanticTags: [],
-    synonyms: [],
-    relatedCodes: [],
-    status: 'published',
-  })
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(renderContouredSigil(rendered.svg, outlinePx(amplification)))}`
+function RasterArtwork({
+  amplification,
+  code,
+  getToken,
+  opacity,
+}: {
+  amplification: number
+  code: string
+  getToken?: () => Promise<string | null>
+  opacity: number
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [svg, setSvg] = useState('')
+  const [unavailable, setUnavailable] = useState(false)
+
+  useEffect(() => {
+    let cancel = false
+    setUnavailable(false)
+    const request = assumptionFrameRequest(code)
+    const sigilCode = request.code
+    if (!sigilCode) {
+      setUnavailable(true)
+      return
+    }
+    void (async () => {
+      try {
+        const token = getToken ? await getToken() : null
+        const response = await fetch(`${apiBaseUrl}/v1/prime/sigils/${encodeURIComponent(sigilCode)}/artwork`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        })
+        if (!response.ok || cancel) {
+          if (!cancel) setUnavailable(true)
+          return
+        }
+        const type = response.headers.get('content-type') ?? ''
+        if (type.includes('svg')) {
+          const text = await response.text()
+          if (!text.includes('<svg') || cancel) {
+            if (!cancel) setUnavailable(true)
+            return
+          }
+          const version = Number(response.headers.get('x-rayd8-artwork-version') ?? 0)
+          const cacheKey = assumptionSigilCacheKey(sigilCode, Number.isFinite(version) ? version : 0, artworkHash(text))
+          rememberArtwork({ kind: 'assumption-sigil', key: cacheKey, assetId: sigilCode })
+          if (recallArtwork('rayd8-image-glyph', cacheKey)) {
+            setUnavailable(true)
+            return
+          }
+          setSvg(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(renderContouredSigil(text, outlinePx(amplification)))}`)
+          return
+        }
+        const blob = await response.blob()
+        const bitmap = await createImageBitmap(blob)
+        const canvas = canvasRef.current
+        if (!canvas || cancel) {
+          bitmap.close()
+          return
+        }
+        const size = 256
+        canvas.width = size
+        canvas.height = size
+        const context = canvas.getContext('2d')
+        if (!context) {
+          bitmap.close()
+          setUnavailable(true)
+          return
+        }
+        context.clearRect(0, 0, size, size)
+        context.drawImage(bitmap, 0, 0, size, size)
+        bitmap.close()
+        const image = context.getImageData(0, 0, size, size)
+        const review = rasterStrokeReview(image.data, size, universalStrokeUnits(amplification))
+        canvas.dataset.strokeReview = review.review ? 'legacy-raster' : 'matched'
+        context.putImageData(image, 0, 0)
+      } catch {
+        if (!cancel) setUnavailable(true)
+      }
+    })()
+    return () => {
+      cancel = true
+    }
+  }, [amplification, code, getToken])
+
+  if (unavailable) {
+    return (
+      <span className="absolute inset-0 flex items-center justify-center px-2 text-center text-[1cqw] uppercase tracking-[0.12em] text-white/70" data-testid={`prime-artwork-unavailable-${code}`}>
+        Artwork unavailable
+      </span>
+    )
+  }
+  if (svg) {
+    return <img alt="" className="h-full w-full bg-transparent object-contain" src={svg} style={{ opacity }} />
+  }
+  return <canvas className="h-full w-full bg-transparent" ref={canvasRef} style={{ opacity }} />
 }
 
 export function AssumptionFrames({
   elapsedMs,
   faceFrame,
+  getToken,
   prescription,
   reducedMotion,
 }: {
   elapsedMs: number
   faceFrame: PrimePrescription['homunculus']['faces']['male']['frame']
+  getToken?: () => Promise<string | null>
   prescription: PrimePrescription
   reducedMotion: boolean
 }) {
@@ -84,6 +166,7 @@ export function AssumptionFrames({
             domain={channel}
             elapsedMs={elapsedMs}
             key={channel}
+            getToken={getToken}
             label={FRAME_LABEL[channel]}
             opacity={item ? slotOpacity(elapsedMs, prescription.rotationSeconds) : 1}
             placement={FRAME_CLASS[channel]}
@@ -101,6 +184,7 @@ function Frame({
   code,
   domain,
   elapsedMs,
+  getToken,
   label,
   opacity,
   placement,
@@ -111,17 +195,12 @@ function Frame({
   code: string | null
   domain: keyof PrimePrescription['playlists']
   elapsedMs: number
+  getToken?: () => Promise<string | null>
   label: string
   opacity: number
   placement: string
   reducedMotion: boolean
 }) {
-  const [url, setUrl] = useState('')
-
-  useEffect(() => {
-    setUrl(code ? svgUrl(code, domain, amplification) : '')
-  }, [amplification, code, domain])
-
   const motion = borderPresentation({
     elapsedMs,
     effect: border.effect,
@@ -131,6 +210,7 @@ function Frame({
   return (
     <figure
       className={`pointer-events-none absolute z-20 w-[max(72px,16%)] ${placement}`}
+      data-artwork-kind="assumption-sigil"
       data-sigil={code ?? ''}
       data-testid={`prime-frame-${domain}`}
     >
@@ -154,8 +234,8 @@ function Frame({
             strokeWidth={border.thickness}
           />
         </svg>
-        {url ? (
-          <img alt="" className="h-full w-full bg-transparent object-contain" src={url} style={{ opacity }} />
+        {code ? (
+          <RasterArtwork amplification={amplification} code={code} getToken={getToken} opacity={opacity} />
         ) : (
           <span className="absolute inset-0 flex items-center justify-center text-center text-[1cqw] uppercase tracking-[0.16em] text-white/70">
             Empty

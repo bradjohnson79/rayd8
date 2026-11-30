@@ -47,7 +47,7 @@ export function PrimeLandscapeLock({ children }: { children: ReactNode }) {
 
   return (
     <PrimeViewerContext.Provider value={{ flipped, handheld, toggleFlip: () => setFlipped((current) => !current) }}>
-      <div className="fixed inset-0 overflow-hidden bg-[#070b10]">
+      <div className="fixed inset-0 z-30 overflow-hidden bg-[#070b10]">
         <div
           className="absolute inset-0 flex overflow-hidden bg-[#070b10] text-white transition-transform duration-500"
           data-prime-flip={flipped ? '180' : '0'}

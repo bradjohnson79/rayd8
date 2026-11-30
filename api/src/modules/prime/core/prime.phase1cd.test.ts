@@ -12,7 +12,7 @@ describe('phase 1C and 1D', () => {
   it('proposes 374 concepts and keeps image generation closed', () => {
     const entries = proposedCatalog()
     expect(entries).toHaveLength(FULL_CATALOG_TARGET)
-    expect(CATALOG_APPROVAL).toBe('pending')
+    expect(CATALOG_APPROVAL).toBe('approved_for_generation')
     expect(catalogCompleteness().imageGenerationOpen).toBe(false)
     expect(validateSigilManifest(entries)).toEqual([])
     expect(validateFullCatalogCounts(entries).filter((issue) => issue.code !== 'catalog')).toEqual([])

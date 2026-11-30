@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { PILOT_SIGILS } from './catalog.js'
 import { buildConversationTurn, proposeFromTools, resetProposalLimits } from './propose.js'
 import { runNextFoundryBatchItem, submitFoundryBatch } from '../foundryBatchStore.js'
-import { publishedFoundrySigils, reviewSigil } from '../foundryState.js'
+import { approveCatalogConcepts, publishedFoundrySigils, reviewSigil } from '../foundryState.js'
 import { developmentWriteAllowed, PRODUCTION_BRANCH_ID } from '../primeDevGuard.js'
 
 describe('phase 1E conversation', () => {
@@ -61,7 +61,7 @@ describe('phase 1E conversation', () => {
     expect(developmentWriteAllowed({ nodeEnv: 'development', branchId: null, localDatabase: false })).toBe(false)
   })
 
-  it('publishes one local SVG sigil and lets a proposal select it', () => {
+  it('publishes one local SVG sigil and lets a proposal select it', async () => {
     const created = submitFoundryBatch({
       idempotencyKey: 'proof-breath-001',
       quantity: 1,
@@ -72,9 +72,10 @@ describe('phase 1E conversation', () => {
       estimatedUnitUsd: null,
     })
     expect(created.liveImageCall).toBe(false)
-    const ran = runNextFoundryBatchItem(48)
+    const ran = await runNextFoundryBatchItem(48)
     expect(ran?.report.ok).toBe(true)
     expect(ran?.webpStatus).toBe('encoder-not-bundled')
+    approveCatalogConcepts(['P-BREATH-001'], 'admin')
     const approved = reviewSigil({ publicCode: 'P-BREATH-001', status: 'approved', actorId: 'admin' })
     expect(approved && 'sigil' in approved ? approved.sigil?.status : '').toBe('approved')
     const published = reviewSigil({ publicCode: 'P-BREATH-001', status: 'published', actorId: 'admin' })

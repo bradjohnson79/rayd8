@@ -1,0 +1,133 @@
+{
+  "pairNotes": [
+    {
+      "left": "Rib Expansion",
+      "right": "Airway Openness",
+      "similar": false,
+      "families": [
+        "vertical-axis",
+        "branching"
+      ],
+      "subtypes": [
+        "rib-arcs",
+        "central-channel"
+      ]
+    },
+    {
+      "left": "Limb Warmth",
+      "right": "Peripheral Flow",
+      "similar": false,
+      "families": [
+        "organic",
+        "branching"
+      ],
+      "subtypes": [
+        "enveloping",
+        "pathway-network"
+      ]
+    }
+  ],
+  "stored": [
+    {
+      "code": "P-BREATH-003",
+      "name": "Rib Expansion",
+      "domain": "physical",
+      "version": 4,
+      "ok": true,
+      "skipped": false,
+      "error": null,
+      "transparent": true,
+      "stroke36": true
+    },
+    {
+      "code": "P-BREATH-007",
+      "name": "Airway Openness",
+      "domain": "physical",
+      "version": 4,
+      "ok": true,
+      "skipped": false,
+      "error": null,
+      "transparent": true,
+      "stroke36": true
+    },
+    {
+      "code": "P-CIRCULATION-005",
+      "name": "Limb Warmth",
+      "domain": "physical",
+      "version": 6,
+      "ok": true,
+      "skipped": false,
+      "error": null,
+      "transparent": true,
+      "stroke36": true
+    },
+    {
+      "code": "P-CIRCULATION-009",
+      "name": "Peripheral Flow",
+      "domain": "physical",
+      "version": 4,
+      "ok": true,
+      "skipped": false,
+      "error": null,
+      "transparent": true,
+      "stroke36": true
+    },
+    {
+      "code": "E-RADIANCE-001",
+      "name": "Emotional Radiance",
+      "domain": "emotional",
+      "version": 3,
+      "ok": true,
+      "skipped": false,
+      "error": null,
+      "transparent": true,
+      "stroke36": true
+    },
+    {
+      "code": "M-CONFIDENCE-001",
+      "name": "Mental Confidence",
+      "domain": "mental",
+      "version": 4,
+      "ok": true,
+      "skipped": false,
+      "error": null,
+      "transparent": true,
+      "stroke36": true
+    },
+    {
+      "code": "C-HARMONY-001",
+      "name": "Life Harmony",
+      "domain": "causal",
+      "version": 4,
+      "ok": true,
+      "skipped": false,
+      "error": null,
+      "transparent": true,
+      "stroke36": true
+    }
+  ],
+  "before": [
+    {
+      "public_code": "E-PEACE-001",
+      "version": 1,
+      "codes_applied": true
+    },
+    {
+      "public_code": "P-CIRCULATION-005",
+      "version": 3,
+      "codes_applied": true
+    }
+  ],
+  "after": [
+    {
+      "public_code": "E-PEACE-001",
+      "version": 1,
+      "codes_applied": true
+    },
+    {
+      "public_code": "P-CIRCULATION-005",
+      "version": 3,
+      "codes_applied": true
+    }
+  ]
+}

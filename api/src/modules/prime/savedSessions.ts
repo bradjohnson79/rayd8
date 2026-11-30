@@ -122,8 +122,15 @@ export async function readSavedSession(userId: string, sessionId: string) {
   return sessions.find((session) => session.id === sessionId) ?? { missing: true as const }
 }
 
-export async function selectableSigils(query: string, domain?: string) {
+export function selectableWindow(offset?: number, limit?: number) {
+  const pageSize = Math.min(100, Math.max(1, Math.floor(limit ?? 48)))
+  const start = Math.max(0, Math.floor(offset ?? 0))
+  return { start, pageSize }
+}
+
+export async function selectableSigils(query: string, domain?: string, offset?: number, limit?: number) {
   const needle = query.trim().toLowerCase()
+  const { start, pageSize } = selectableWindow(offset, limit)
   const local = publishedPilotSigils().filter((sigil) => {
     if (domain && sigil.domain !== domain) {
       return false
@@ -133,14 +140,13 @@ export async function selectableSigils(query: string, domain?: string) {
     }
     return [sigil.name, sigil.description, sigil.category, ...sigil.primaryKeywords].join(' ').toLowerCase().includes(needle)
   })
+  const localPage = () => ({ sigils: local.slice(start, start + pageSize).map(presentSigil), total: local.length })
   if (!db || !(await primeDevConnected())) {
-    return local.map(presentSigil)
+    return localPage()
   }
   try {
     const pattern = `%${needle.replace(/[%_]/g, '')}%`
-    const result = await db.execute(sql`
-      SELECT public_code, name, description, domain, category, primary_keywords
-      FROM prime_assumption_sigils
+    const where = sql`
       WHERE status = 'published'
       AND (${domain ?? ''} = '' OR domain = ${domain ?? ''})
       AND (
@@ -149,31 +155,50 @@ export async function selectableSigils(query: string, domain?: string) {
         OR description ILIKE ${pattern}
         OR primary_keywords::text ILIKE ${pattern}
       )
+    `
+    const counted = await db.execute(sql`SELECT count(*)::int AS total FROM prime_assumption_sigils ${where}`)
+    const total = Number(sqlRows<{ total: number }>(counted)[0]?.total ?? 0)
+    const result = await db.execute(sql`
+      SELECT public_code, name, description, domain, category, primary_keywords
+      FROM prime_assumption_sigils
+      ${where}
       ORDER BY name
-      LIMIT 24
+      LIMIT ${pageSize}
+      OFFSET ${start}
     `)
-    const rows = (Array.isArray(result) ? result : []) as Array<{
+    const rows = sqlRows<{
       public_code: string
       name: string
       description: string
       domain: string
       category: string
       primary_keywords: string[]
-    }>
-    if (rows.length === 0 && needle === '') {
-      return local.map(presentSigil)
+    }>(result)
+    return {
+      total,
+      sigils: rows.map((row) => ({
+        publicCode: row.public_code,
+        name: row.name,
+        description: row.description,
+        domain: row.domain,
+        category: row.category,
+        status: 'published' as const,
+        keywords: Array.isArray(row.primary_keywords) ? row.primary_keywords : [],
+      })),
     }
-    return rows.map((row) => ({
-      publicCode: row.public_code,
-      name: row.name,
-      description: row.description,
-      domain: row.domain,
-      category: row.category,
-      keywords: Array.isArray(row.primary_keywords) ? row.primary_keywords : [],
-    }))
   } catch {
-    return local.map(presentSigil)
+    return localPage()
   }
+}
+
+function sqlRows<T>(result: unknown): T[] {
+  if (Array.isArray(result)) {
+    return result as T[]
+  }
+  if (result && typeof result === 'object' && 'rows' in result && Array.isArray(result.rows)) {
+    return result.rows as T[]
+  }
+  return []
 }
 
 function asDomain(value: string): PilotSigil['domain'] | null {
@@ -220,7 +245,7 @@ export async function publishedAgentCatalog(): Promise<PilotSigil[]> {
       FROM prime_assumption_sigils
       WHERE status = 'published'
     `)
-    const rows = (Array.isArray(result) ? result : []) as Array<Record<string, unknown>>
+    const rows = sqlRows<Record<string, unknown>>(result)
     const fromDb = rows.flatMap((row) => {
       const domain = asDomain(String(row.domain ?? ''))
       if (!domain || typeof row.public_code !== 'string' || typeof row.name !== 'string') {
@@ -247,8 +272,7 @@ export async function publishedAgentCatalog(): Promise<PilotSigil[]> {
     if (fromDb.length === 0) {
       return memory
     }
-    const seen = new Set(fromDb.map((sigil) => sigil.publicCode))
-    return [...fromDb, ...memory.filter((sigil) => !seen.has(sigil.publicCode))]
+    return fromDb
   } catch {
     return memory
   }

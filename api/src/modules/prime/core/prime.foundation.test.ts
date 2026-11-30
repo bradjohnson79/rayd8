@@ -15,8 +15,8 @@ import { spectralColorAt } from './palette.js'
 import { createDefaultPrescription, primePrescriptionSchema } from './prescription.js'
 import { cosineSimilarity, retrieveSigils } from './retrieval.js'
 import { playlistIndex } from './rotation.js'
-import { contourUnits, renderContouredSigil, sanitizeSigilSvg } from './svg.js'
-import { readFileSync } from 'node:fs'
+import { amplificationFromOutlinePx, contourUnits, renderContouredSigil, sanitizeSigilSvg, scoreSigilSvg, universalStrokeUnits } from './svg.js'
+import { readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 
 describe('prime access', () => {
@@ -158,13 +158,13 @@ describe('prescription and agent', () => {
   it('accepts the default prescription and rejects bad gain', () => {
     const prescription = createDefaultPrescription()
     expect(primePrescriptionSchema.parse(prescription).rotationSeconds).toBe(30)
-    expect(prescription.homunculus.faces.male.frame).toEqual({ left: 42, top: 4.6, size: 16 })
-    expect(prescription.homunculus.faces.female.frame).toEqual({ left: 41, top: 5.2, size: 17 })
+    expect(prescription.homunculus.faces.male.frame).toEqual({ left: 41.5, top: 3.4, size: 17 })
+    expect(prescription.homunculus.faces.female.frame).toEqual({ left: 41, top: 3.2, size: 17.2 })
     const restored = primePrescriptionSchema.parse({
       ...prescription,
       homunculus: { avatar: 'female', scale: 1, offsetX: 0, offsetY: 0 },
     })
-    expect(restored.homunculus.faces.female.frame.size).toBe(17)
+    expect(restored.homunculus.faces.female.frame.size).toBe(17.2)
     const placed = primePrescriptionSchema.parse({
       ...prescription,
       homunculus: {
@@ -210,31 +210,56 @@ describe('prescription and agent', () => {
 })
 
 describe('sigil foundry', () => {
-  it('adds a white outer contour without rewriting the master sigils', () => {
+  it('normalizes every sigil to one amplification stroke without rewriting the masters', () => {
     const masterPaths = PILOT_SIGILS.map(
       (sigil) => new URL(`../../../../../web/public/prime/sigils/${sigil.publicCode}.svg`, import.meta.url),
     )
     const before = masterPaths.map((path) => createHash('sha256').update(readFileSync(path)).digest('hex'))
     const rendered = renderPilotLibrary()
+    const thinSource = rendered[0]!.svg.replace(/stroke-width="[0-9.]+"/g, 'stroke-width="8"')
+    const levels = [1, 2, 4, 6, 8]
 
-    for (const entry of rendered) {
-      for (const level of [3, 10]) {
-        const contoured = renderContouredSigil(entry.svg, level)
-        expect(contoured).toContain('stroke="#ffffff"')
-        expect(contoured).toContain('stroke-width="8"')
-        expect(contoured).not.toContain('<rect')
+    for (const level of levels) {
+      const expected = universalStrokeUnits(level).toFixed(2)
+      const widths = new Set<string>()
+      for (const entry of rendered) {
+        const contoured = renderContouredSigil(entry.svg, level + 2)
+        expect(contoured.match(/<g\b/g)?.length).toBe(1)
+        expect(contoured).not.toContain('stroke-width="48"')
+        expect(contoured).not.toContain('stroke="#ffffff"')
         expect(contoured).not.toMatch(/fill="#ffffff"|fill="white"/i)
         expect(sanitizeSigilSvg(contoured).ok).toBe(true)
-        const widths = [...contoured.matchAll(/stroke="#ffffff"[^>]*stroke-width="([0-9.]+)"|stroke-width="([0-9.]+)"[^>]*stroke="#ffffff"/g)]
-        expect(widths.length).toBeGreaterThan(0)
+        const found = [...contoured.matchAll(/stroke-width="([0-9.]+)"/g)].map((match) => match[1])
+        expect(found.length).toBeGreaterThan(0)
+        expect(new Set(found)).toEqual(new Set([expected]))
+        widths.add(expected)
       }
-      const thin = renderContouredSigil(entry.svg, 3)
-      const thick = renderContouredSigil(entry.svg, 10)
-      expect(thin).not.toBe(thick)
+      const fromThin = [...renderContouredSigil(thinSource, level + 2).matchAll(/stroke-width="([0-9.]+)"/g)].map((match) => match[1])
+      expect(new Set(fromThin)).toEqual(new Set([expected]))
+      expect(widths.size).toBe(1)
     }
 
+    expect(universalStrokeUnits(4)).toBeGreaterThan(universalStrokeUnits(1))
+    expect(universalStrokeUnits(8)).toBeGreaterThan(universalStrokeUnits(4))
+    expect(Math.abs(universalStrokeUnits(4) - universalStrokeUnits(1)) / universalStrokeUnits(4)).toBeGreaterThan(0.1)
+    const spread = Math.abs(universalStrokeUnits(4) - Number(renderContouredSigil(thinSource, 6).match(/stroke-width="([0-9.]+)"/)?.[1]))
+    expect(spread / universalStrokeUnits(4)).toBeLessThanOrEqual(0.1)
+    expect(amplificationFromOutlinePx(3)).toBe(1)
+    expect(amplificationFromOutlinePx(10)).toBe(8)
     expect(contourUnits(3)).toBeLessThan(contourUnits(10))
     const after = masterPaths.map((path) => createHash('sha256').update(readFileSync(path)).digest('hex'))
+    expect(after).toEqual(before)
+  })
+
+  it('classifies published svg files without rewriting them', () => {
+    const directory = new URL('../../../../../web/public/prime/sigils/', import.meta.url)
+    const names = readdirSync(directory).filter((name) => name.endsWith('.svg'))
+    const before = names.map((name) => createHash('sha256').update(readFileSync(new URL(name, directory))).digest('hex'))
+    const scores = names.map((name) => scoreSigilSvg(readFileSync(new URL(name, directory), 'utf8')))
+    expect(names.length).toBeGreaterThanOrEqual(12)
+    expect(scores.filter((score) => score.sourceThick).length).toBeGreaterThan(0)
+    expect(scores.length).toBe(names.length)
+    const after = names.map((name) => createHash('sha256').update(readFileSync(new URL(name, directory))).digest('hex'))
     expect(after).toEqual(before)
   })
 

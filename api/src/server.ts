@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { ZodError } from 'zod'
 import { env } from './env.js'
+import { isPrimeEnabled } from './modules/prime/core/access.js'
 import { buildCorsOptions, CORRELATION_ID_HEADER } from './config/cors.js'
 import { verifyDatabaseStartup } from './db/startupChecks.js'
 import { registerAuth } from './plugins/auth.js'
@@ -101,6 +102,18 @@ const app = buildServer()
 
 async function start() {
   await verifyDatabaseStartup(app.log)
+  if (isPrimeEnabled(env)) {
+    try {
+      const { hydrateFoundryFromDatabase } = await import('./modules/prime/foundryDurable.js')
+      const { startGenerateAllWorker } = await import('./modules/prime/foundryWorker.js')
+      await hydrateFoundryFromDatabase()
+      startGenerateAllWorker()
+    } catch (error) {
+      app.log.error(error, 'Prime Foundry stayed off. The API continued starting.')
+    }
+  }
+  const { agentKeyPresent, agentKeySource } = await import('./modules/prime/core/agentModel.js')
+  app.log.info({ openaiKeyConfigured: agentKeyPresent(), openaiKeySource: agentKeySource() }, 'OpenAI client configuration')
   await app.listen({ port: env.PORT, host: '0.0.0.0' })
 }
 

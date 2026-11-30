@@ -1,12 +1,17 @@
 import { PILOT_SIGILS, type PilotSigil } from './catalog.js'
+import { briefFor, overlapNoteFor, stagedPilotRefinement } from './conceptBriefs.js'
 import type { SigilDomain } from './svg.js'
 
-export const CATALOG_APPROVAL = 'pending' as const
+export const CATALOG_APPROVAL = 'approved_for_generation' as const
 export type ConceptStatus = 'draft' | 'approved_concept' | 'retired'
 
 export interface ProposedConcept extends PilotSigil {
   conceptStatus: ConceptStatus
   definition: string
+  visualBrief: string
+  overlapNote: string | null
+  stagedDescription: string | null
+  stagedVisualBrief: string | null
 }
 
 const PREFIX: Record<SigilDomain, string> = {
@@ -254,40 +259,48 @@ const GROUPS: Array<{ domain: SigilDomain; category: string; names: string[] }> 
   },
 ]
 
-function keyword(name: string) {
-  return name.toLowerCase().split(/\s+/).filter((word) => word.length > 2)
-}
-
 function proposedFromGroups(): ProposedConcept[] {
   return GROUPS.flatMap((group) =>
     group.names.map((name, index) => {
       const code = `${PREFIX[group.domain]}-${group.category.toUpperCase()}-${String(index + 1).padStart(3, '0')}`
+      const brief = briefFor(name)
       return {
         publicCode: code,
         name,
         domain: group.domain,
         category: group.category,
-        description: `${name} is a proposed symbolic assumption in the ${group.category} subcategory.`,
+        description: brief.description,
         assumptionStatement: `I am established in ${name.toLowerCase()}.`,
-        primaryKeywords: keyword(name).slice(0, 4).length > 0 ? keyword(name).slice(0, 4) : [group.category],
+        primaryKeywords: brief.keywords,
         secondaryKeywords: [group.category],
         semanticTags: [group.domain, group.category],
-        synonyms: [],
+        synonyms: brief.synonyms,
         relatedCodes: [],
         status: 'draft' as const,
-        conceptStatus: 'draft' as const,
-        definition: `${name} names one ${group.domain} assumption in ${group.category}. It is not an approved image.`,
+        conceptStatus: 'approved_concept' as const,
+        definition: brief.description,
+        visualBrief: brief.visualBrief,
+        overlapNote: overlapNoteFor(name),
+        stagedDescription: null,
+        stagedVisualBrief: null,
       }
     }),
   )
 }
 
 export function proposedCatalog(): ProposedConcept[] {
-  const pilots: ProposedConcept[] = PILOT_SIGILS.map((sigil) => ({
-    ...sigil,
-    conceptStatus: 'approved_concept',
-    definition: sigil.description,
-  }))
+  const pilots: ProposedConcept[] = PILOT_SIGILS.map((sigil) => {
+    const staged = stagedPilotRefinement(sigil.publicCode)
+    return {
+      ...sigil,
+      conceptStatus: 'approved_concept' as const,
+      definition: sigil.description,
+      visualBrief: '',
+      overlapNote: overlapNoteFor(sigil.name),
+      stagedDescription: staged?.description ?? null,
+      stagedVisualBrief: staged?.visualBrief ?? null,
+    }
+  })
   return [...pilots, ...proposedFromGroups()]
 }
 

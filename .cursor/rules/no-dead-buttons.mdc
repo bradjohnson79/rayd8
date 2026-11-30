@@ -1,0 +1,16 @@
+---
+description: Engineering Law 001. Every enabled control must perform its labeled action and be browser-tested before a frontend GO.
+alwaysApply: true
+---
+
+# No dead buttons
+
+The full standard is `docs/prime/ENGINEERING-LAW-001.md`. Apply it to every frontend change without waiting to be asked.
+
+- An enabled control that renders but does nothing, only logs, or reports a success that did not happen is a defect. P0 and P1 control failures block GO.
+- Do not certify a screen because it compiles, renders, or passes unit tests. Click the control and verify the observable result.
+- If the action is not implemented, hide it or disable it with a clear reason. Do not leave a button that looks ready.
+- While paid Sigil Foundry image generation is unauthorized, the button must say it prepares a test. It must not say Generate, and it must not report that images were created.
+- Do not run paid generation, production writes, live billing changes, or destructive actions to satisfy this law. Mark those paths BLOCKED or NOT LIVE-TESTED.
+- End a frontend task with a Frontend Interaction Certification: route, controls tested, PASS, FAIL, BLOCKED, console errors, and GO / CONDITIONAL GO / NO-GO.
+- `npm run test:foundry-interaction-gate` from `web/` fails when a required Foundry control is missing, failed, or unmarked.

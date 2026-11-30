@@ -53,6 +53,11 @@ function polygonPoints(sides: number, radius: number, spinDegrees: number) {
   return points.join(' ')
 }
 
+/** ViewBox units. About 2px in the smallest Prime frame and about 7px on a desktop frame. */
+const SIGIL_RING_WIDTH = 48
+const SIGIL_SPOKE_WIDTH = 36
+const SIGIL_POLYGON_WIDTH = 52
+
 export function renderSigilSvg(spec: DesignSpec, monochrome: boolean) {
   const stroke = monochrome ? '#f4f7fb' : DOMAIN_PREVIEW[spec.domain]
   const shapes: string[] = []
@@ -60,7 +65,7 @@ export function renderSigilSvg(spec: DesignSpec, monochrome: boolean) {
   for (let ring = 1; ring <= spec.rings; ring += 1) {
     const radius = 140 + ring * 90
     shapes.push(
-      `<circle cx="512" cy="512" r="${radius}" fill="none" stroke="${stroke}" stroke-width="8"/>`,
+      `<circle cx="512" cy="512" r="${radius}" fill="none" stroke="${stroke}" stroke-width="${SIGIL_RING_WIDTH}"/>`,
     )
   }
 
@@ -69,12 +74,12 @@ export function renderSigilSvg(spec: DesignSpec, monochrome: boolean) {
     const x2 = 512 + Math.cos(angle) * 420
     const y2 = 512 + Math.sin(angle) * 420
     shapes.push(
-      `<line x1="512" y1="512" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="${stroke}" stroke-width="6"/>`,
+      `<line x1="512" y1="512" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="${stroke}" stroke-width="${SIGIL_SPOKE_WIDTH}"/>`,
     )
   }
 
   shapes.push(
-    `<polygon points="${polygonPoints(spec.polygonSides, spec.innerRadius, spec.spinDegrees)}" fill="none" stroke="${stroke}" stroke-width="10"/>`,
+    `<polygon points="${polygonPoints(spec.polygonSides, spec.innerRadius, spec.spinDegrees)}" fill="none" stroke="${stroke}" stroke-width="${SIGIL_POLYGON_WIDTH}"/>`,
   )
 
   return [
@@ -121,24 +126,44 @@ export function contourUnits(outlineCssPx: number, framePx = FRAME_REFERENCE_PX)
 }
 
 /**
- * Draws a white outer stroke behind the original geometry.
- * The original strokes stay on top, so internal line weight and transparent gaps are unchanged.
+ * One visible stroke on the 1024 viewBox, for amplification 1 through 8.
+ * Level 4 sits near the clean published line weight. Level 8 stays far below the legacy 36–52 source strokes.
+ */
+export const UNIVERSAL_STROKE_UNITS = { at1: 6, at8: 14 } as const
+
+export function universalStrokeUnits(amplification: number) {
+  const level = Math.min(8, Math.max(1, Math.round(Number.isFinite(amplification) ? amplification : 4)))
+  const span = UNIVERSAL_STROKE_UNITS.at8 - UNIVERSAL_STROKE_UNITS.at1
+  return Math.round((UNIVERSAL_STROKE_UNITS.at1 + ((level - 1) / 7) * span) * 100) / 100
+}
+
+/** outlinePx(amplification) is amplification + 2, from 3 through 10. */
+export function amplificationFromOutlinePx(outlineCssPx: number) {
+  const px = Number.isFinite(outlineCssPx) ? outlineCssPx : 6
+  return Math.min(8, Math.max(1, Math.round(px) - 2))
+}
+
+/**
+ * Replaces every source stroke with one amplification stroke.
+ * The geometry is not cloned, so an already stroked line does not gain a second outline.
  */
 export function renderContouredSigil(svg: string, outlineCssPx: number) {
-  const extra = contourUnits(outlineCssPx) * 2
-  const contoured = svg.replace(
-    /<g fill="none" stroke-linecap="round" stroke-linejoin="round">([\s\S]*?)<\/g>/,
-    (group, inner: string) => {
-      const underlay = inner
-        .replace(/stroke="[^"]*"/g, 'stroke="#ffffff"')
-        .replace(/stroke-width="([0-9.]+)"/g, (_match, width: string) => {
-          return `stroke-width="${(Number(width) + extra).toFixed(2)}"`
-        })
-      return `<g fill="none" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round">${underlay}</g>${group}`
-    },
-  )
-  const sanitized = sanitizeSigilSvg(contoured)
+  const width = universalStrokeUnits(amplificationFromOutlinePx(outlineCssPx)).toFixed(2)
+  const normalized = svg.replace(/stroke-width=(["'])[0-9.]+?\1/g, `stroke-width="${width}"`)
+  const sanitized = sanitizeSigilSvg(normalized)
   return sanitized.ok ? sanitized.svg : svg
+}
+
+export function scoreSigilSvg(svg: string) {
+  const widths = [...svg.matchAll(/stroke-width="([0-9.]+)"/g)].map((match) => Number(match[1])).filter((width) => Number.isFinite(width))
+  const maxStroke = widths.length > 0 ? Math.max(...widths) : 0
+  const solidFill = /fill="(?!none)[^"]+"/i.test(svg)
+  return {
+    maxStroke,
+    solidFill,
+    readable: maxStroke > 0 && maxStroke < 36 && !solidFill,
+    sourceThick: maxStroke >= 36 || solidFill,
+  }
 }
 
 export function geometrySignature(spec: DesignSpec) {

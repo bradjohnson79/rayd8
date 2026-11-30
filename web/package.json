@@ -33,7 +33,8 @@
     "smoke:rayd8:full-system:live": "node scripts/rayd8-full-system-smoke.mjs --live",
     "smoke:rayd8:full-system:live-deploy": "RAYD8_LIVE_BASE_URL=$RAYD8_LIVE_BASE_URL node scripts/rayd8-full-system-smoke.mjs --live",
     "test:chromium-variant-investigation": "node scripts/chromium-variant-investigation.mjs",
-    "test:live-product-smoke": "node scripts/live-product-smoke.mjs"
+    "test:live-product-smoke": "node scripts/live-product-smoke.mjs",
+    "test:foundry-interaction-gate": "node scripts/foundry-interaction-gate.mjs"
   },
   "dependencies": {
     "@clerk/react": "^6.4.2",

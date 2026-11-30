@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { PrimePrescription } from '../../../../api/src/modules/prime/core/prescription.ts'
+import { AuroraLayer } from './layers/StageChrome'
 
 export const GUIDE_TOPICS = [
   'intention',
@@ -25,6 +26,7 @@ export interface ComposerAnswers {
   intensity: number | null
   audioMode: PrimePrescription['audio']['audioMode'] | null
   durationMinutes: number | null
+  durationInfinite?: boolean
   skipped: GuideTopic[]
 }
 
@@ -53,7 +55,7 @@ export function topicAnswered(answers: ComposerAnswers, topic: GuideTopic) {
   if (topic === 'causal') return answers.causal.trim().length > 0
   if (topic === 'intensity') return answers.intensity !== null
   if (topic === 'audio') return answers.audioMode !== null
-  return answers.durationMinutes !== null
+  return answers.durationMinutes !== null || answers.durationInfinite === true
 }
 
 export function nextTopic(answers: ComposerAnswers) {
@@ -61,44 +63,45 @@ export function nextTopic(answers: ComposerAnswers) {
 }
 
 export function PrimeComposer({
+  appearance,
   chat,
   manual,
   manualOpen,
   onManual,
-  ready,
-  onEnter,
+  reducedMotion,
 }: {
+  appearance: ReactNode
   chat: ReactNode
   manual: ReactNode
   manualOpen: boolean
   onManual: (open: boolean) => void
-  ready: boolean
-  onEnter: () => void
+  reducedMotion: boolean
 }) {
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-6 px-4 py-8 text-white" data-testid="prime-composer">
-      <header className="text-center">
-        <p className="text-xs uppercase tracking-[0.28em] text-white/50">RAYD8 Prime</p>
-        <h1 className="mt-2 text-3xl font-semibold">Prime Agent</h1>
-      </header>
-      {chat}
-      <section className="rounded-3xl border border-white/10">
-        <button
-          aria-expanded={manualOpen}
-          className="w-full px-4 py-3 text-left text-sm"
-          data-testid="prime-manual-toggle"
-          onClick={() => onManual(!manualOpen)}
-          type="button"
-        >
-          Manual Configuration
-        </button>
-        {manualOpen ? <div className="border-t border-white/10 p-4">{manual}</div> : null}
-      </section>
-      {ready ? (
-        <button className="rounded-full bg-white px-4 py-2 text-sm text-black" data-testid="prime-enter" onClick={onEnter} type="button">
-          Enter Prime Session
-        </button>
-      ) : null}
+    <div className="relative min-h-full overflow-x-hidden text-white">
+      <div className="pointer-events-none absolute inset-0">
+        <AuroraLayer enabled reducedMotion={reducedMotion} />
+      </div>
+      <div className="relative mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6" data-testid="prime-composer">
+        <header className="text-center">
+          <p className="text-xs uppercase tracking-[0.28em] text-white/60">RAYD8 Prime</p>
+        </header>
+        {appearance}
+        {chat}
+        <section className="rounded-3xl border border-white/15 bg-black/35 backdrop-blur-sm">
+          <button
+            aria-expanded={manualOpen}
+            className="w-full px-4 py-3 text-left"
+            data-testid="prime-manual-toggle"
+            onClick={() => onManual(!manualOpen)}
+            type="button"
+          >
+            <span className="block text-sm font-semibold">Manual Configuration</span>
+            <span className="mt-1 block text-xs text-white/70">Prefer to customize everything yourself? Open the advanced controls.</span>
+          </button>
+          {manualOpen ? <div className="border-t border-white/10 p-4">{manual}</div> : null}
+        </section>
+      </div>
     </div>
   )
 }

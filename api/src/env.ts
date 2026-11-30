@@ -37,6 +37,10 @@ const envSchema = z.object({
   UMAMI_BASE_URL: z.string().optional(),
   UMAMI_WEBSITE_ID: z.string().optional(),
   OPEN_AI_API_KEY: z.string().optional(),
+  OPENROUTER_API_KEY: z.string().optional(),
+  OPEN_ROUTER_API_KEY: z.string().optional(),
+  PRIME_AI_PROVIDER: z.enum(['openrouter', 'openai']).optional(),
+  PRIME_AI_MODEL: z.string().optional(),
   PUPPETEER_EXECUTABLE_PATH: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   CONTACT_FROM_EMAIL: z.string().email().optional(),
@@ -53,6 +57,7 @@ const envSchema = z.object({
   PRIME_FOUNDRY_GENERATION_MODEL: z.string().optional(),
   PRIME_FOUNDRY_EMBEDDING_MODEL: z.string().optional(),
   PRIME_FOUNDRY_ALLOW_LIVE: z.string().optional(),
+  PRIME_FOUNDRY_GENERATE_ALL: z.string().optional(),
 })
 
 export const env = envSchema.parse(process.env)

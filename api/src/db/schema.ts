@@ -620,6 +620,13 @@ export const primeSigilAssets = pgTable(
     width: integer('width').notNull().default(1024),
     height: integer('height').notNull().default(1024),
     metrics: jsonb('metrics').$type<Record<string, unknown>>().notNull().default({}),
+    reviewStatus: text('review_status').notNull().default('pending'),
+    generationSource: text('generation_source').notNull().default('legacy_pilot'),
+    design: jsonb('design').$type<Record<string, unknown>>().notNull().default({}),
+    codesApplied: boolean('codes_applied').notNull().default(false),
+    codesAppliedAt: timestamp('codes_applied_at', { withTimezone: true }),
+    codesAppliedBy: text('codes_applied_by'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -638,6 +645,7 @@ export const primeSigilJobs = pgTable(
     attempts: integer('attempts').notNull().default(0),
     lastError: text('last_error'),
     usage: jsonb('usage').$type<Record<string, unknown>>().notNull().default({}),
+    mode: text('mode'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -703,6 +711,9 @@ export const primeSigilBatches = pgTable('prime_sigil_batches', {
   mode: text('mode').notNull(),
   status: text('status').notNull().default('queued'),
   estimatedUnitUsd: doublePrecision('estimated_unit_usd'),
+  parentJobId: uuid('parent_job_id'),
+  purpose: text('purpose').notNull().default('bulk'),
+  quality: text('quality').notNull().default('low'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
 

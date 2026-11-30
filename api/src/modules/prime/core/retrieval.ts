@@ -6,6 +6,8 @@ export interface RetrievalQuery {
   threshold: number
   limits: Partial<Record<SigilDomain, number>>
   includeUnpublished?: boolean
+  domains?: SigilDomain[]
+  requireMatch?: boolean
 }
 
 export interface RetrievalHit {
@@ -21,11 +23,11 @@ export interface RetrievalHit {
 const DOMAIN_HINTS: Array<{ domain: SigilDomain; words: string[] }> = [
   {
     domain: 'physical',
-    words: ['body', 'energy', 'heart', 'physical', 'vitality', 'health', 'strength', 'comfort', 'relaxation', 'rejuvenation'],
+    words: ['body', 'energy', 'energizing', 'heart', 'physical', 'vitality', 'health', 'strength', 'comfort', 'relaxation', 'rejuvenation'],
   },
   {
     domain: 'emotional',
-    words: ['emotion', 'emotional', 'happy', 'happiness', 'peace', 'love', 'joy', 'calm', 'gratitude', 'compassion', 'confidence', 'balance'],
+    words: ['emotion', 'emotional', 'happy', 'happiness', 'peace', 'peaceful', 'love', 'joy', 'calm', 'calming', 'relaxing', 'gratitude', 'compassion', 'confidence', 'balance'],
   },
   {
     domain: 'mental',
@@ -102,7 +104,7 @@ export function detectDomains(intention: string) {
 export function retrieveSigils(catalog: PilotSigil[], query: RetrievalQuery): RetrievalHit[] {
   const tokens = tokenize(query.intention)
   const queryVector = hashEmbedding(query.intention)
-  const domains = detectDomains(query.intention)
+  const domains = query.domains ?? detectDomains(query.intention)
   const hits: RetrievalHit[] = []
 
   for (const sigil of catalog) {
@@ -121,6 +123,9 @@ export function retrieveSigils(catalog: PilotSigil[], query: RetrievalQuery): Re
     const exactKeyword = sigil.primaryKeywords.some((word) => tokens.includes(word.toLowerCase()))
     const score = Math.min(1, keywordScore * 0.6 + Math.max(0, semantic) * 0.25 + domainBoost + (exactKeyword ? 0.4 : 0))
 
+    if (query.requireMatch && matched.length === 0) {
+      continue
+    }
     if (score < query.threshold && matched.length === 0) {
       continue
     }

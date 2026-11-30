@@ -1,6 +1,6 @@
 import { useEffect, useRef, type PointerEvent } from 'react'
 import { borderPresentation } from '../../../../../api/src/modules/prime/core/borderEffect.ts'
-import { rgbCss, SPECTRAL_RGB, type SpectralId } from '../../../../../api/src/modules/prime/core/palette.ts'
+import { rgbCss, SPECTRAL_RGB } from '../../../../../api/src/modules/prime/core/palette.ts'
 import { faceFrameHeight, type PrimePrescription } from '../../../../../api/src/modules/prime/core/prescription.ts'
 
 type FaceFrame = PrimePrescription['homunculus']['faces']['male']['frame']
@@ -139,6 +139,8 @@ export function HomunculusStage({
   offsetX,
   offsetY,
   frame,
+  showBody = true,
+  showFace = false,
   placing = false,
   onFrame,
 }: {
@@ -151,6 +153,8 @@ export function HomunculusStage({
   offsetX: number
   offsetY: number
   frame: FaceFrame
+  showBody?: boolean
+  showFace?: boolean
   placing?: boolean
   onFrame?: (frame: FaceFrame) => void
 }) {
@@ -219,6 +223,10 @@ export function HomunculusStage({
     })
   }
 
+  if (!showBody) {
+    return null
+  }
+
   return (
     <div
       className={`pointer-events-none absolute inset-x-[24%] bottom-[24%] top-[28%] flex items-center justify-center ${placing ? 'z-[28]' : 'z-10'}`}
@@ -239,7 +247,7 @@ export function HomunculusStage({
           className={
             placing
               ? 'pointer-events-auto absolute cursor-move touch-none border-2 border-cyan-100 bg-cyan-100/15 shadow-[0_0_0_1px_rgba(0,0,0,0.65)]'
-              : 'absolute overflow-hidden rounded-[46%]'
+              : 'absolute overflow-hidden rounded-[50%] bg-transparent'
           }
           data-testid="prime-face-receptacle"
           aria-label={placing ? `${avatar} face frame` : undefined}
@@ -252,10 +260,10 @@ export function HomunculusStage({
           }}
           style={{ left: `${frame.left}%`, top: `${frame.top}%`, width: `${frame.size}%`, height: `${height}%` }}
         >
-          {faceUrl ? (
+          {showFace && faceUrl ? (
             <img
               alt=""
-              className="h-full w-full object-cover"
+              className="h-full w-full bg-transparent object-contain"
               data-testid="prime-face-image"
               src={faceUrl}
               style={{ transform: `translate(${offsetX}%, ${offsetY}%) scale(${scale})` }}
@@ -277,26 +285,6 @@ export function HomunculusStage({
         </div>
       </div>
     </div>
-  )
-}
-
-export function ChargingBorder({
-  elapsedMs,
-  prescription,
-}: {
-  elapsedMs: number
-  prescription: PrimePrescription
-}) {
-  if (!prescription.border.enabled) {
-    return null
-  }
-  const pulse = prescription.border.mode === 'dynamic' ? 0.45 + (Math.sin(elapsedMs / 700) + 1) * 0.2 : 0.75
-  const color = rgbCss(prescription.border.color as SpectralId)
-  return (
-    <div
-      className="pointer-events-none absolute inset-3 z-30 rounded-[2rem] border"
-      style={{ borderColor: color, boxShadow: `inset 0 0 18px ${color}`, opacity: Math.min(pulse, 0.55) }}
-    />
   )
 }
 
