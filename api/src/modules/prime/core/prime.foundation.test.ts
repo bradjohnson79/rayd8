@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isPrimeEnabled, assertLocalAssetDriver } from './access.js'
+import { isPrimeEnabled, assertLocalAssetDriver, primePlanAllowed } from './access.js'
 import { outlinePx } from './amplification.js'
 import { composePrescription } from './agent.js'
 import { PILOT_SIGILS, publishedPilotSigils, renderPilotLibrary } from './catalog.js'
@@ -30,6 +30,14 @@ describe('prime access', () => {
         PRIME_ALLOW_PRODUCTION: 'true',
       }),
     ).toBe(true)
+  })
+
+  it('includes Prime with Amrita and not with REGEN', () => {
+    expect(primePlanAllowed('amrita', 'member')).toBe(true)
+    expect(primePlanAllowed('regen', 'member')).toBe(false)
+    expect(primePlanAllowed('free', 'member')).toBe(false)
+    expect(primePlanAllowed('premium', 'member')).toBe(false)
+    expect(primePlanAllowed('regen', 'admin')).toBe(true)
   })
 
   it('refuses the local asset driver in production', () => {

@@ -48,7 +48,7 @@ const planCards: Array<{
     bullets: [...amritaTierFeatures],
     ctaLabel: 'Start Amrita Membership',
     priceLine: AMRITA_PRICE_LINE,
-    supportingLine: 'Everything in REGEN, plus unlimited HAMSA and AMRITA.',
+    supportingLine: 'Everything in REGEN, plus unlimited HAMSA, unlimited AMRITA, and RAYD8 Prime.',
     subtext: 'Flagship access to the complete RAYD8 ecosystem',
   },
 ]

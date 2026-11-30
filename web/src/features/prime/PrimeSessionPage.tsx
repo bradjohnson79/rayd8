@@ -24,6 +24,10 @@ import type { ConfirmedCrop } from './FaceStudio'
 import { DEFAULT_CROP, type CropTransform } from './faceCrop'
 import { withStoredFaceFrames, writeStoredFaceFrames } from './faceFrames'
 import { isPrimeClientEnabled } from './primeFlag'
+import { resolvePrimeAccessDecision } from './primeAccess'
+import { getMe } from '../../services/me'
+import { useAuthReadiness } from '../auth/useAuthReadiness'
+import type { PlanTier } from '../../app/types'
 import { useSessionClock } from './useSessionClock'
 
 function devElapsedMs() {
@@ -49,6 +53,9 @@ export function PrimeSessionPage() {
   const navigate = useNavigate()
   const adminPreview = useLocation().pathname === '/admin/prime'
   const { getToken, isLoaded, isSignedIn, userId } = useAuth()
+  const { getTokenSafe, status: authStatus } = useAuthReadiness()
+  const [accountPlan, setAccountPlan] = useState<PlanTier | null>(null)
+  const [accountPlanChecked, setAccountPlanChecked] = useState(false)
   const clock = useSessionClock(devElapsedMs())
   const audio = useRef<PrimeSpatialAudioEngine | null>(null)
   const music = useRef<Hls | null>(null)
@@ -339,6 +346,47 @@ export function PrimeSessionPage() {
     void refreshSaved()
   }, [isSignedIn])
 
+  useEffect(() => {
+    if (adminPreview || !isPrimeClientEnabled() || authStatus !== 'signed-in') {
+      setAccountPlan(null)
+      setAccountPlanChecked(false)
+      return
+    }
+
+    let cancelled = false
+
+    async function verifyPlan() {
+      const tokenResult = await getTokenSafe()
+      if (!tokenResult.token) {
+        if (!cancelled) {
+          setAccountPlan(null)
+          setAccountPlanChecked(true)
+        }
+        return
+      }
+
+      try {
+        const response = await getMe(tokenResult.token)
+        if (!cancelled) {
+          setAccountPlan(response.user?.plan ?? null)
+          setAccountPlanChecked(true)
+        }
+      } catch {
+        if (!cancelled) {
+          setAccountPlan(null)
+          setAccountPlanChecked(true)
+        }
+      }
+    }
+
+    setAccountPlanChecked(false)
+    void verifyPlan()
+
+    return () => {
+      cancelled = true
+    }
+  }, [adminPreview, authStatus, getTokenSafe])
+
   async function refreshSaved() {
     try {
       const token = await getToken()
@@ -359,6 +407,22 @@ export function PrimeSessionPage() {
 
   if (!isSignedIn) {
     return <RedirectToSignIn redirectUrl="/prime" />
+  }
+
+  const primeAccess = adminPreview
+    ? 'launch'
+    : resolvePrimeAccessDecision({
+        authStatus,
+        dbBackedPlan: accountPlan,
+        dbPlanChecked: accountPlanChecked,
+      })
+
+  if (!adminPreview && primeAccess === 'loading') {
+    return <div className="min-h-screen bg-[#070b10]" />
+  }
+
+  if (!adminPreview && primeAccess !== 'launch') {
+    return <Navigate replace to="/subscription?plan=amrita" />
   }
 
   async function attachAllowlistedMusic(engine: PrimeSpatialAudioEngine, element: HTMLAudioElement, prescription: PrimePrescription, play = true) {

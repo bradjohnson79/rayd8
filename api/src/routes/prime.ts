@@ -15,6 +15,7 @@ import { publishedFoundrySigils, searchFoundry, sigilAsset } from '../modules/pr
 import { readCandidateCollection, readCandidateSigil } from '../modules/prime/candidateSigils.js'
 import { loadPublishedArtwork } from '../modules/prime/foundryPersistence.js'
 import { listSavedSessions, publishedAgentCatalog, readSavedSession, saveSession, selectableSigils } from '../modules/prime/savedSessions.js'
+import { primePlanAllowed } from '../modules/prime/core/access.js'
 import { primeIsOpen, rejectPrimeDisabled } from '../modules/prime/primeGate.js'
 import { env } from '../env.js'
 
@@ -46,6 +47,18 @@ function requireUser(
 }
 
 export const primeRoutes: FastifyPluginAsync = async (app) => {
+  app.addHook('preHandler', async (request, reply) => {
+    if (!primeIsOpen()) {
+      return rejectPrimeDisabled(reply)
+    }
+    if (!request.auth?.userId) {
+      return sendAuthRequired(reply)
+    }
+    if (!primePlanAllowed(request.auth.plan, request.auth.role)) {
+      return reply.code(403).send({ error: 'RAYD8 Prime is included with RAYD8 Amrita.' })
+    }
+  })
+
   app.get('/v1/prime/status', async (_request, reply) => {
     if (!primeIsOpen()) {
       return rejectPrimeDisabled(reply)

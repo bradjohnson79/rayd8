@@ -1,4 +1,5 @@
 import type { AuthUser } from '../../app/types'
+import { isPrimeClientEnabled } from '../prime/primeFlag'
 import { toDashboardSectionHref, type DashboardSectionId } from './dashboardSections'
 
 export interface SidebarItem {
@@ -20,10 +21,16 @@ const baseItems: SidebarItem[] = [
 ]
 
 export function getSidebarItems(user: AuthUser): SidebarItem[] {
+  const primeItem: SidebarItem[] =
+    user.plan === 'amrita' && isPrimeClientEnabled()
+      ? [{ kind: 'route', label: 'RAYD8 Prime', to: '/prime' }]
+      : []
+
   if (user.plan === 'regen' || user.plan === 'amrita') {
     return [
       ...baseItems.slice(0, 3),
       { kind: 'section', label: 'HAMSA', sectionId: 'hamsa', to: toDashboardSectionHref('hamsa') },
+      ...primeItem,
       ...baseItems.slice(3),
     ]
   }
