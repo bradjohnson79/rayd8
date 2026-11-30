@@ -60,7 +60,7 @@ export class PrimeSpatialAudioEngine {
     }
     this.notePrescription(prescription)
     if (this.context && this.context.state !== 'closed') {
-      if (this.context.state === 'suspended') void this.context.resume()
+      if (this.context.state === 'suspended') void this.resumeContext()
       return
     }
     const keptElement = this.context ? null : this.musicElement
@@ -75,31 +75,42 @@ export class PrimeSpatialAudioEngine {
     }
   }
 
+  async resumeContext() {
+    if (!this.context || this.context.state === 'closed') return this.state
+    if (this.context.state === 'suspended') {
+      try {
+        await this.context.resume()
+      } catch {
+        return this.state
+      }
+    }
+    return this.state
+  }
+
   attachMusic(element: HTMLAudioElement, prescription: PrimePrescription) {
     this.notePrescription(prescription)
+    element.loop = prescription.audio.musicLoop
+    const direct = () => {
+      if (this.musicSource) this.releaseMusicGraph()
+      element.volume = planMusicSignal(prescription.audio.musicGain).gainNode
+      const alreadyOwned = this.musicElement === element
+      this.musicElement = element
+      if (!alreadyOwned) this.musicElementsAttached += 1
+      this.musicShouldContinue = false
+      this.fade = null
+      this.musicRoute = 'none'
+      return 'element' as const
+    }
+    if (!this.context || this.context.state !== 'running') {
+      return direct()
+    }
     if (this.musicElement === element && this.musicSource) {
-      element.loop = prescription.audio.musicLoop
       this.applySelectedGain(0)
       return 'graph' as const
-    }
-    if (this.musicElement === element && !this.context) {
-      element.loop = prescription.audio.musicLoop
-      element.volume = this.selectedGain
-      this.fade = null
-      return 'element' as const
     }
     if (this.musicElement && this.musicElement !== element) {
       this.releaseMusicGraph()
       this.musicElement.pause()
-    }
-    if (!this.context) {
-      element.volume = this.selectedGain
-      element.loop = prescription.audio.musicLoop
-      this.musicElement = element
-      this.musicElementsAttached += 1
-      this.musicShouldContinue = false
-      this.fade = null
-      return 'element' as const
     }
     const planned = planMusicSignal(prescription.audio.musicGain)
     const gain = this.context.createGain()

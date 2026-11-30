@@ -89,6 +89,25 @@ afterEach(() => {
   FakeContext.sources = 0
 })
 
+test('a suspended audio context plays through the element instead of capturing it', () => {
+  const element = media()
+  const engine = new PrimeSpatialAudioEngine()
+  const Original = globalThis.AudioContext
+  class SuspendedContext extends FakeContext {
+    state: AudioContextState = 'suspended'
+    resume() {
+      return Promise.resolve()
+    }
+  }
+  globalThis.AudioContext = SuspendedContext as unknown as typeof AudioContext
+  engine.start(recipe(0.7))
+  engine.attachMusic(element as unknown as HTMLAudioElement, recipe(0.7))
+  assert.equal(FakeContext.sources, 0)
+  assert.equal(element.volume, 0.7)
+  assert.equal(engine.musicRoute, 'none')
+  globalThis.AudioContext = Original
+})
+
 test('a prefetched element volume is not multiplied again by the gain node', () => {
   const element = media()
   element.volume = 0.7

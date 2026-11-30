@@ -28,6 +28,44 @@ import { resolvePrimeAccessDecision } from './primeAccess'
 import { getMe } from '../../services/me'
 import { useAuthReadiness } from '../auth/useAuthReadiness'
 import type { PlanTier } from '../../app/types'
+
+function mountedPrimeAudio(current: HTMLAudioElement | null, label: string) {
+  if (current?.isConnected) return current
+  current?.remove()
+  const element = document.createElement('audio')
+  element.crossOrigin = 'anonymous'
+  element.preload = 'auto'
+  element.setAttribute('aria-hidden', 'true')
+  element.dataset.primeMusic = label
+  document.body.appendChild(element)
+  return element
+}
+
+function openPrimeStream(element: HTMLAudioElement, url: string) {
+  const stream = new Hls({
+    backBufferLength: 90,
+    enableWorker: true,
+    lowLatencyMode: false,
+    maxBufferLength: 40,
+    maxMaxBufferLength: 120,
+  })
+  stream.loadSource(url)
+  stream.attachMedia(element)
+  return new Promise<Hls>((resolve, reject) => {
+    let settled = false
+    stream.once(Hls.Events.MANIFEST_PARSED, () => {
+      if (settled) return
+      settled = true
+      resolve(stream)
+    })
+    stream.on(Hls.Events.ERROR, (_event, data) => {
+      if (!data?.fatal || settled) return
+      settled = true
+      stream.destroy()
+      reject(new Error('Allowlisted music did not start.'))
+    })
+  })
+}
 import { useSessionClock } from './useSessionClock'
 
 function devElapsedMs() {
@@ -285,10 +323,13 @@ export function PrimeSessionPage() {
 
   useEffect(() => () => {
     const unlock = musicUnlockRef.current
-    if (!unlock) return
-    window.removeEventListener('pointerdown', unlock, true)
-    window.removeEventListener('keydown', unlock, true)
-    musicUnlockRef.current = null
+    if (unlock) {
+      window.removeEventListener('pointerdown', unlock, true)
+      window.removeEventListener('keydown', unlock, true)
+      musicUnlockRef.current = null
+    }
+    musicElement.current?.remove()
+    previewElement.current?.remove()
   }, [])
 
   useEffect(() => {
@@ -441,18 +482,12 @@ export function PrimeSessionPage() {
     music.current = null
     element.loop = prescription.audio.musicLoop
     if (Hls.isSupported()) {
-      const stream = new Hls()
-      music.current = stream
-      stream.loadSource(playback.signed_url)
-      stream.attachMedia(element)
-      await new Promise<void>((resolve, reject) => {
-        stream.once(Hls.Events.MANIFEST_PARSED, () => resolve())
-        stream.once(Hls.Events.ERROR, () => reject(new Error('Allowlisted music did not start.')))
-      })
+      music.current = await openPrimeStream(element, playback.signed_url)
     } else {
       element.src = playback.signed_url
     }
     if (ticket !== musicTicket.current) return
+    await engine.resumeContext()
     engine.attachMusic(element, prescription)
     loadedTrack.current = prescription.audio.musicId
     if (!play) {
@@ -505,19 +540,12 @@ export function PrimeSessionPage() {
       if (previewRestore.current) stopPreview(true)
       return
     }
-    const element = previewElement.current ?? new Audio()
+    const element = mountedPrimeAudio(previewElement.current, 'preview')
     previewElement.current = element
     element.loop = false
     element.volume = applied.audio.musicGain
     if (Hls.isSupported()) {
-      const stream = new Hls()
-      previewHls.current = stream
-      stream.loadSource(playback.signed_url)
-      stream.attachMedia(element)
-      await new Promise<void>((resolve, reject) => {
-        stream.once(Hls.Events.MANIFEST_PARSED, () => resolve())
-        stream.once(Hls.Events.ERROR, () => reject(new Error('Preview did not start.')))
-      })
+      previewHls.current = await openPrimeStream(element, playback.signed_url)
     } else {
       element.src = playback.signed_url
     }
@@ -557,7 +585,7 @@ export function PrimeSessionPage() {
     const engine = audio.current && audio.current.state !== 'closed' ? audio.current : new PrimeSpatialAudioEngine()
     audio.current = engine
     if (engine.state === 'closed') engine.start(prescription)
-    const media = musicElement.current ?? new Audio()
+    const media = mountedPrimeAudio(musicElement.current, 'session')
     media.crossOrigin = 'anonymous'
     media.loop = prescription.audio.musicLoop
     musicElement.current = media
@@ -584,7 +612,7 @@ export function PrimeSessionPage() {
     if (loadedTrack.current === prescription.audio.musicId && (musicElement.current?.src || music.current)) return
     const engine = audio.current && audio.current.state !== 'closed' ? audio.current : new PrimeSpatialAudioEngine()
     audio.current = engine
-    const element = musicElement.current ?? new Audio()
+    const element = mountedPrimeAudio(musicElement.current, 'session')
     element.crossOrigin = 'anonymous'
     musicElement.current = element
     await attachAllowlistedMusic(engine, element, prescription, false)
@@ -653,13 +681,16 @@ export function PrimeSessionPage() {
       const engine = existing && existing.state !== 'closed' ? existing : new PrimeSpatialAudioEngine()
       audio.current = engine
       engine.start(parsed.data)
-      const element = musicElement.current ?? new Audio()
+      const element = mountedPrimeAudio(musicElement.current, 'session')
       element.crossOrigin = 'anonymous'
       musicElement.current = element
       clock.start()
       const ready = loadedTrack.current === parsed.data.audio.musicId && Boolean(element.src || music.current)
       if (ready) {
         engine.attachMusic(element, parsed.data)
+        void engine.resumeContext().then(() => {
+          if (engine.state === 'running') engine.attachMusic(element, parsed.data)
+        })
         void element.play()
           .then(() => engine.fadeMusic(parsed.data.audio.musicGain))
           .then(() => {
@@ -688,10 +719,11 @@ export function PrimeSessionPage() {
     if (engine.state === 'closed') {
       engine.start(applied)
     }
-    const element = musicElement.current ?? new Audio()
+    const element = mountedPrimeAudio(musicElement.current, 'session')
     element.crossOrigin = 'anonymous'
     musicElement.current = element
     try {
+      await engine.resumeContext()
       if (!element.src && !music.current) {
         await attachAllowlistedMusic(engine, element, applied)
       } else {
