@@ -206,6 +206,10 @@ function SidebarPanelContent({
   }
 
   function handleNavigation(item: (typeof items)[number]) {
+    if (item.included) {
+      return
+    }
+
     if (item.emphasis === 'upgrade') {
       void navigateToUpgrade({ targetPath: item.to })
       onClose()
@@ -276,30 +280,41 @@ function SidebarPanelContent({
           {items.map((item) => (
             <li key={item.to}>
               <button
+                aria-disabled={item.included || undefined}
                 className={[
                   itemClassName,
-                  item.emphasis === 'upgrade'
+                  item.included
+                    ? 'cursor-default text-white disabled:opacity-100'
+                    : item.emphasis === 'upgrade'
                     ? 'border border-emerald-200/20 bg-[linear-gradient(135deg,rgba(16,185,129,0.22),rgba(59,130,246,0.22))] text-white shadow-[0_14px_45px_rgba(16,185,129,0.18)] hover:border-emerald-200/30 hover:bg-[linear-gradient(135deg,rgba(16,185,129,0.3),rgba(59,130,246,0.28))]'
                     : isItemActive(item)
                     ? 'bg-white/[0.08] text-white shadow-[0_10px_30px_rgba(0,0,0,0.14)] backdrop-blur-xl'
                     : 'text-slate-400 hover:bg-white/[0.04] hover:text-white hover:backdrop-blur-xl',
                 ].join(' ')}
+                disabled={item.included}
                 onClick={() => handleNavigation(item)}
+                title={item.included ? 'Included with AMRITA' : undefined}
                 type="button"
               >
                 <span className="max-w-full whitespace-normal break-words text-left">
                   {item.label}
                 </span>
-                <span
-                  className={[
-                    'h-1.5 w-1.5 shrink-0 rounded-full transition-opacity',
-                    item.emphasis === 'upgrade'
-                      ? 'bg-emerald-200 opacity-100 shadow-[0_0_12px_rgba(167,243,208,0.8)]'
-                      : isItemActive(item)
-                        ? 'bg-emerald-300 opacity-100'
-                        : inactiveDotClassName,
-                  ].join(' ')}
-                />
+                {item.included ? (
+                  <span className="text-[10px] normal-case tracking-[0.16em] text-cyan-100/75">
+                    Included
+                  </span>
+                ) : (
+                  <span
+                    className={[
+                      'h-1.5 w-1.5 shrink-0 rounded-full transition-opacity',
+                      item.emphasis === 'upgrade'
+                        ? 'bg-emerald-200 opacity-100 shadow-[0_0_12px_rgba(167,243,208,0.8)]'
+                        : isItemActive(item)
+                          ? 'bg-emerald-300 opacity-100'
+                          : inactiveDotClassName,
+                    ].join(' ')}
+                  />
+                )}
               </button>
             </li>
           ))}

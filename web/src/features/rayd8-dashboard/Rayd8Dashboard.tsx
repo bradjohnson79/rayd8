@@ -1096,8 +1096,18 @@ function AmritaMemberBadge() {
         AMRITA MEMBER
       </p>
       <p className="mt-2 text-sm leading-6 text-slate-200">
-        Your flagship membership includes the complete RAYD8 ecosystem.
+        Your flagship membership includes RAYD8 Prime, unlimited HAMSA, and unlimited AMRITA.
       </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {['RAYD8 Prime', 'Unlimited HAMSA', 'Unlimited AMRITA', '500 Monthly Hours'].map((item) => (
+          <span
+            className="inline-flex rounded-full bg-cyan-100/10 px-3 py-1 text-[11px] uppercase tracking-[0.18em] text-cyan-50"
+            key={item}
+          >
+            {item}
+          </span>
+        ))}
+      </div>
     </div>
   )
 }

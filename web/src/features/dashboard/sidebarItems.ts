@@ -4,6 +4,7 @@ import { toDashboardSectionHref, type DashboardSectionId } from './dashboardSect
 
 export interface SidebarItem {
   emphasis?: 'upgrade'
+  included?: boolean
   kind: 'route' | 'section'
   label: string
   to: string
@@ -22,8 +23,12 @@ const baseItems: SidebarItem[] = [
 
 export function getSidebarItems(user: AuthUser): SidebarItem[] {
   const primeItem: SidebarItem[] =
-    user.plan === 'amrita' && isPrimeClientEnabled()
-      ? [{ kind: 'route', label: 'RAYD8 Prime', to: '/prime' }]
+    user.plan === 'amrita'
+      ? [
+          isPrimeClientEnabled()
+            ? { kind: 'route', label: 'RAYD8 Prime', to: '/prime' }
+            : { included: true, kind: 'route', label: 'RAYD8 Prime', to: 'prime-included' },
+        ]
       : []
 
   if (user.plan === 'regen' || user.plan === 'amrita') {
