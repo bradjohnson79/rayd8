@@ -7,6 +7,7 @@ import { composePrescription } from '../modules/prime/core/agent.js'
 import { completeAgentDraft, fallbackNotice, primeAiProvider, type AgentFailureClass, type AgentTurnDiagnostics } from '../modules/prime/core/agentModel.js'
 import { allowProposalRequest, buildConversationTurn, latestUserText, proposeFromTools, PRIME_AGENT_MODEL } from '../modules/prime/core/propose.js'
 import { interpretAdjustment, validateLivePatch } from '../modules/prime/core/sessionCompose.js'
+import { bundledApprovedArtwork } from '../modules/prime/core/approvedSessionArtwork.js'
 import { assumptionSigilCacheKey, artworkHash } from '../modules/prime/core/artworkSeparation.js'
 import { PRIME_CELLULAR_FLOW_ENABLED } from '../modules/prime/core/cellularFlow.js'
 import { createDefaultPrescription, primePrescriptionSchema } from '../modules/prime/core/prescription.js'
@@ -106,7 +107,7 @@ export const primeRoutes: FastifyPluginAsync = async (app) => {
       return
     }
     const params = z.object({ code: z.string().max(80) }).parse(request.params)
-    const asset = (await loadPublishedArtwork(params.code)) ?? sigilAsset(params.code)
+    const asset = (await loadPublishedArtwork(params.code)) ?? bundledApprovedArtwork(params.code) ?? sigilAsset(params.code)
     if (!asset || asset.status !== 'published' || asset.version !== asset.publishedVersion || asset.transparencyOk === false) {
       return reply.code(404).send({ error: 'Published artwork was not found.' })
     }

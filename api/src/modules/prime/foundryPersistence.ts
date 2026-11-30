@@ -61,27 +61,49 @@ export function completedJobKey(code: string) {
   return foundryJobKey(code, 1, 'generate', 0)
 }
 
-export async function loadPublishedArtwork(publicCode: string) {
-  if (!db) return null
-  const result = await db.execute(sql`
-    SELECT s.status, s.published_version, a.version, a.svg_text, a.png_storage_key, a.transparency_report
-    FROM prime_assumption_sigils s
-    JOIN prime_sigil_assets a ON a.sigil_id = s.id AND a.version = s.published_version
-    WHERE s.public_code = ${publicCode} AND s.status = 'published'
-    LIMIT 1
-  `)
-  const rows = Array.isArray(result) ? result : (result as { rows?: Array<Record<string, unknown>> }).rows
-  const row = rows?.[0] as Record<string, unknown> | undefined
-  if (!row) return null
+function publishedArtworkFromRow(row: Record<string, unknown> | undefined) {
+  if (!row || typeof row.svg_text !== 'string' || !row.svg_text.includes('<svg')) return null
   const report = row.transparency_report
   const transparencyOk = report && typeof report === 'object' && 'ok' in report ? (report as { ok?: boolean }).ok !== false : true
   return {
     status: 'published' as const,
     publishedVersion: Number(row.published_version),
     version: Number(row.version),
-    svg: String(row.svg_text ?? ''),
+    svg: row.svg_text,
     pngKey: row.png_storage_key ? String(row.png_storage_key) : null,
     transparencyOk,
+  }
+}
+
+function artworkRows(result: unknown) {
+  const rows = Array.isArray(result) ? result : (result as { rows?: Array<Record<string, unknown>> }).rows
+  return rows?.[0] as Record<string, unknown> | undefined
+}
+
+export async function loadPublishedArtwork(publicCode: string) {
+  if (!db) return null
+  try {
+    const result = await db.execute(sql`
+      SELECT s.status, s.published_version, a.version, a.svg_text, a.png_storage_key, a.transparency_report
+      FROM prime_assumption_sigils s
+      JOIN prime_sigil_assets a ON a.sigil_id = s.id AND a.version = s.published_version
+      WHERE s.public_code = ${publicCode} AND s.status = 'published'
+      LIMIT 1
+    `)
+    return publishedArtworkFromRow(artworkRows(result))
+  } catch {
+    try {
+      const result = await db.execute(sql`
+        SELECT s.status, s.published_version, a.version, a.svg_text
+        FROM prime_assumption_sigils s
+        JOIN prime_sigil_assets a ON a.sigil_id = s.id AND a.version = s.published_version
+        WHERE s.public_code = ${publicCode} AND s.status = 'published'
+        LIMIT 1
+      `)
+      return publishedArtworkFromRow(artworkRows(result))
+    } catch {
+      return null
+    }
   }
 }
 
