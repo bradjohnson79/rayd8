@@ -21,6 +21,8 @@ import { dispatchNotification } from './notifications/dispatchNotification.js'
 import {
   getSubscriptionStateForUser,
   resolveSubscriptionStateFromRecords,
+  subscriptionBlocksNewCheckout,
+  subscriptionConfirmsAccess,
   type BillingPlan,
 } from './subscriptionState.js'
 import {
@@ -612,7 +614,9 @@ export async function createCheckoutSession(input: {
   }
 
   const subscriptionState = await getSubscriptionStateForUser(input.userId)
-  const existingSubscription = subscriptionState.activeSubscription
+  const existingSubscription = subscriptionBlocksNewCheckout(subscriptionState)
+    ? subscriptionState.activeSubscription
+    : null
 
   if (existingSubscription) {
     const existingPlan = existingSubscription.plan
@@ -667,7 +671,7 @@ export async function createCheckoutSession(input: {
     }
   }
 
-  if (subscriptionState.paymentRecoveryRequired) {
+  if (subscriptionState.paymentRecoveryRequired && subscriptionState.reason !== 'pending_payment') {
     throw new Error('Resolve Billing: update your payment method in the Customer Portal before starting a new checkout.')
   }
 
@@ -2070,9 +2074,10 @@ export async function syncSubscriptionFromStripe(subscription: Stripe.Subscripti
   })
 }
 
-async function handleSubscriptionCreated(event: Stripe.CustomerSubscriptionCreatedEvent) {
-  const subscription = event.data.object
-  await syncSubscriptionFromStripe(subscription, fromUnixTimestamp(event.created))
+async function notifySubscriptionConfirmed(subscription: Stripe.Subscription) {
+  if (!subscriptionConfirmsAccess(subscription.status)) {
+    return
+  }
 
   const existingSubscription = await findSubscriptionContext(subscription.id)
   const userId = subscription.metadata.userId ?? existingSubscription?.userId
@@ -2101,8 +2106,22 @@ async function handleSubscriptionCreated(event: Stripe.CustomerSubscriptionCreat
   })
 }
 
+async function handleSubscriptionCreated(event: Stripe.CustomerSubscriptionCreatedEvent) {
+  const subscription = event.data.object
+  await syncSubscriptionFromStripe(subscription, fromUnixTimestamp(event.created))
+  await notifySubscriptionConfirmed(subscription)
+}
+
 async function handleSubscriptionUpdated(event: Stripe.CustomerSubscriptionUpdatedEvent) {
-  await syncSubscriptionFromStripe(event.data.object, fromUnixTimestamp(event.created))
+  const subscription = event.data.object
+  const previous = await findSubscriptionContext(subscription.id)
+  await syncSubscriptionFromStripe(subscription, fromUnixTimestamp(event.created))
+
+  if (subscriptionConfirmsAccess(previous?.status ?? '')) {
+    return
+  }
+
+  await notifySubscriptionConfirmed(subscription)
 }
 
 async function handleSubscriptionDeleted(event: Stripe.CustomerSubscriptionDeletedEvent) {

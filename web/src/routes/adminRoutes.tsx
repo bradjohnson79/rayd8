@@ -38,6 +38,11 @@ const AdminHamsaPage = lazy(() =>
 const AdminAmritaPage = lazy(() =>
   import('../pages/admin/Amrita').then((module) => ({ default: module.AdminAmritaPage })),
 )
+const PrimeSessionPage = lazy(() =>
+  import('../features/prime/PrimeSessionPage').then((module) => ({
+    default: module.PrimeSessionPage,
+  })),
+)
 const AdminGlobalPlayersPage = lazy(() =>
   import('../pages/admin/GlobalPlayers').then((module) => ({
     default: module.AdminGlobalPlayersPage,

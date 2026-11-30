@@ -784,8 +784,8 @@ h2 {
 
 .runtime-chrome .runtime-button {
   display: inline-grid;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   place-items: center;
   padding: 0;
   letter-spacing: 0;
@@ -794,8 +794,8 @@ h2 {
 
 .runtime-chrome .runtime-button svg {
   display: block;
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
 }
 
 .runtime-popover {
