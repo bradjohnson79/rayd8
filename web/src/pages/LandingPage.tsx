@@ -12,9 +12,9 @@ import { useStandaloneMode } from '../features/pwa/useStandaloneMode'
 const HeroSection = lazyWithPreload(() =>
   import('../features/landing/HeroSection').then((module) => ({ default: module.HeroSection })),
 )
-const Rayd8ExpressPromoSection = lazyWithPreload(() =>
-  import('../features/landing/Rayd8ExpressPromoSection').then((module) => ({
-    default: module.Rayd8ExpressPromoSection,
+const Rayd8PrimePromoSection = lazyWithPreload(() =>
+  import('../features/landing/Rayd8PrimePromoSection').then((module) => ({
+    default: module.Rayd8PrimePromoSection,
   })),
 )
 const BenefitsImageSection = lazyWithPreload(() =>
@@ -110,7 +110,7 @@ export function LandingPage() {
     }
 
     const preloadNearFoldSections = () => {
-      void Rayd8ExpressPromoSection.preload()
+      void Rayd8PrimePromoSection.preload()
       void BenefitsImageSection.preload()
       void Rayd8DemoVideoSection.preload()
       void NewsletterSignup.preload()
@@ -215,7 +215,7 @@ export function LandingPage() {
             <HeroSection reducedEffects={reducedEffects} />
           </Suspense>
           <Suspense fallback={<LandingSectionFallback minHeightClassName="min-h-[34svh]" />}>
-            <Rayd8ExpressPromoSection reducedEffects={reducedEffects} />
+            <Rayd8PrimePromoSection reducedEffects={reducedEffects} />
           </Suspense>
           {shouldEagerRenderDeferredSections ? (
             <>
