@@ -35,6 +35,7 @@ import {
 import { getAffiliateAttributionForUser } from './referrals.js'
 import { recordAffiliateTrackingEvent } from './affiliates/tracking.js'
 import { recordPromoCodeRedemption } from './admin/promoCodes.js'
+import { complimentaryThroughIso } from './subscriptionDiscount.js'
 import { safeSyncUserToAweber, type AweberSyncPlan } from './aweber.js'
 
 export const stripeClient = env.STRIPE_SECRET_KEY
@@ -2087,11 +2088,13 @@ async function notifySubscriptionConfirmed(subscription: Stripe.Subscription) {
   }
 
   const userContext = await getUserNotificationContext(userId)
+  const currentPeriodEnd = fromUnixTimestamp(subscription.items.data[0]?.current_period_end)?.toISOString() ?? null
 
   await safeDispatchNotification({
     event: 'subscription.created',
     payload: {
-      currentPeriodEnd: fromUnixTimestamp(subscription.items.data[0]?.current_period_end)?.toISOString() ?? null,
+      complimentaryThrough: await complimentaryThroughForSubscription(subscription),
+      currentPeriodEnd,
       currentPeriodStart:
         fromUnixTimestamp(subscription.items.data[0]?.current_period_start)?.toISOString() ?? null,
       entityId: subscription.id,
@@ -2104,6 +2107,25 @@ async function notifySubscriptionConfirmed(subscription: Stripe.Subscription) {
     },
     userId,
   })
+}
+
+async function complimentaryThroughForSubscription(subscription: Stripe.Subscription) {
+  const direct = complimentaryThroughIso(subscription)
+
+  if (direct || !stripeClient) {
+    return direct
+  }
+
+  try {
+    const expanded = await stripeClient.subscriptions.retrieve(subscription.id)
+    return complimentaryThroughIso(expanded)
+  } catch (error) {
+    console.error('Unable to read the complimentary promo end date.', {
+      error: error instanceof Error ? error.message : 'Unknown Stripe error',
+      subscriptionId: subscription.id,
+    })
+    return null
+  }
 }
 
 async function handleSubscriptionCreated(event: Stripe.CustomerSubscriptionCreatedEvent) {
@@ -2436,12 +2458,18 @@ export async function getBillingStatus(userId: string) {
     }
   }
 
+  const complimentaryThrough =
+    subscription.discountPercentOff === 100
+      ? await complimentaryThroughForStripeSubscription(subscription.stripeSubscriptionId)
+      : null
+
   return {
     entitlementPlan: state.entitlementPlan,
     paymentRecoveryRequired: state.paymentRecoveryRequired,
     reason: state.reason,
     subscription: {
       cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+      complimentaryThrough,
       currentPeriodEnd: subscription.currentPeriodEnd,
       currentPeriodStart: subscription.currentPeriodStart,
       pendingDowngradePlan: subscription.pendingDowngradePlan,
@@ -2450,6 +2478,23 @@ export async function getBillingStatus(userId: string) {
       stripeSubscriptionId: subscription.stripeSubscriptionId,
     },
     ...pauseFlags,
+  }
+}
+
+async function complimentaryThroughForStripeSubscription(stripeSubscriptionId: string) {
+  if (!stripeClient || !isStripeManagedSubscriptionId(stripeSubscriptionId)) {
+    return null
+  }
+
+  try {
+    const subscription = await stripeClient.subscriptions.retrieve(stripeSubscriptionId)
+    return complimentaryThroughIso(subscription)
+  } catch (error) {
+    console.error('Unable to read the complimentary promo end date.', {
+      error: error instanceof Error ? error.message : 'Unknown Stripe error',
+      subscriptionId: stripeSubscriptionId,
+    })
+    return null
   }
 }
 

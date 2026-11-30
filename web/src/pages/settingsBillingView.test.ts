@@ -99,5 +99,30 @@ describe('resolveSettingsBillingView', () => {
     assert.equal(view.isSubscribedMember, true)
     assert.equal(view.showUpgradeCheckout, false)
     assert.equal(view.statusLabel, 'Active')
+    assert.equal(view.statusDetail.includes('active through'), true)
+  })
+
+  it('shows the full complimentary term when a promo covers later renewals', () => {
+    const view = resolveSettingsBillingView(
+      billingStatus({
+        entitlementPlan: 'amrita',
+        reason: 'active',
+        subscription: {
+          cancelAtPeriodEnd: false,
+          complimentaryThrough: '2028-11-30T20:26:51.000Z',
+          currentPeriodEnd: '2026-12-30T20:26:51.000Z',
+          currentPeriodStart: '2026-11-30T20:26:51.000Z',
+          plan: 'amrita',
+          status: 'active',
+          stripeSubscriptionId: 'sub_master',
+        },
+      }),
+      'amrita',
+    )
+
+    assert.equal(view.statusLabel, 'Active')
+    assert.equal(view.statusDetail.includes('complimentary through'), true)
+    assert.equal(view.statusDetail.includes('included at no charge'), true)
+    assert.equal(view.statusDetail.includes('active through'), false)
   })
 })

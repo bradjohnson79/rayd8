@@ -19,6 +19,7 @@ export type AccountHoldBlockReason =
 
 export interface BillingSubscriptionStatus {
   cancelAtPeriodEnd: boolean
+  complimentaryThrough?: string | null
   currentPeriodEnd: string | null
   currentPeriodStart: string | null
   pendingDowngradePlan?: BillingPlan | null

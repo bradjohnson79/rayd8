@@ -44,6 +44,7 @@ export interface PaymentFailedPayload extends BaseNotificationPayload {
 }
 
 export interface SubscriptionCreatedPayload extends BaseNotificationPayload {
+  complimentaryThrough?: string | null
   currentPeriodEnd?: string | null
   currentPeriodStart?: string | null
   plan: 'free' | 'premium' | 'regen' | 'amrita'

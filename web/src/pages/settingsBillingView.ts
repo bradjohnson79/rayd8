@@ -138,8 +138,24 @@ function resolveAccountStatusCopy(input: {
     }
   }
 
+  const complimentaryThrough = input.subscription?.complimentaryThrough ?? null
+  const periodEnd = input.subscription?.currentPeriodEnd ?? null
+  const complimentaryTime = complimentaryThrough ? new Date(complimentaryThrough).getTime() : Number.NaN
+  const periodEndTime = periodEnd ? new Date(periodEnd).getTime() : Number.NaN
+  const coversLaterRenewals =
+    Number.isFinite(complimentaryTime) &&
+    Number.isFinite(periodEndTime) &&
+    complimentaryTime > periodEndTime + 24 * 60 * 60 * 1000
+
+  if (coversLaterRenewals) {
+    return {
+      detail: `Your ${input.planLabel} access is complimentary through ${formatBillingDate(complimentaryThrough)}. The next renewal on ${formatBillingDate(periodEnd)} is included at no charge.`,
+      label: 'Active',
+    }
+  }
+
   return {
-    detail: `Your ${input.planLabel} subscription is active through ${formatBillingDate(input.subscription?.currentPeriodEnd ?? null)}.`,
+    detail: `Your ${input.planLabel} subscription is active through ${formatBillingDate(periodEnd)}.`,
     label: 'Active',
   }
 }
