@@ -42,7 +42,8 @@ async function publishedSet() {
     return new Set(publishedPilotSigils().map((sigil) => sigil.publicCode))
   }
   const result = await db.execute(sql`SELECT public_code FROM prime_assumption_sigils WHERE status = 'published'`)
-  const rows = Array.isArray(result) ? result : result && typeof result === 'object' && 'rows' in result ? result.rows : []
+  const record = result as { rows?: unknown } | unknown[] | null
+  const rows = Array.isArray(record) ? record : record && Array.isArray(record.rows) ? record.rows : []
   return publishedCodes(Array.isArray(rows) ? (rows as Array<{ public_code?: string }>) : [])
 }
 

@@ -65,7 +65,7 @@ export async function runNextFoundryBatchItem(size = 128) {
   const next = settleBatchItem(current, item.code, {
     ok: stored.ok,
     error: stored.error ?? undefined,
-    version: stored.version,
+    version: stored.version ?? undefined,
     transparencyOk: stored.transparencyOk,
   })
   const index = batches.findIndex((batch) => batch.id === current.id)

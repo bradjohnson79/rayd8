@@ -73,7 +73,7 @@ describe('phase 1E conversation', () => {
     })
     expect(created.liveImageCall).toBe(false)
     const ran = await runNextFoundryBatchItem(48)
-    expect(ran?.report.ok).toBe(true)
+    expect(ran?.report?.ok).toBe(true)
     expect(ran?.webpStatus).toBe('encoder-not-bundled')
     approveCatalogConcepts(['P-BREATH-001'], 'admin')
     const approved = reviewSigil({ publicCode: 'P-BREATH-001', status: 'approved', actorId: 'admin' })

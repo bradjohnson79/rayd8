@@ -510,7 +510,6 @@ export const adminPrimeFoundryRoutes: FastifyPluginAsync = async (app) => {
         prompts,
         model: FOUNDRY_IMAGE_MODEL,
         size: FOUNDRY_IMAGE_SIZE,
-        quality,
         liveImageCall: false,
         preview: selected.codes,
       }

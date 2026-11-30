@@ -261,7 +261,7 @@ export function appliedChangeNotice(state: { running: boolean; paused: boolean }
 }
 
 function unchanged(reason: string) {
-  return { patch: {}, deferred: [] as string[], undo: false, reason }
+  return { patch: {} as Record<string, unknown>, deferred: [] as string[], undo: false, reason }
 }
 
 export function interpretAdjustment(text: string, current: PrimePrescription) {

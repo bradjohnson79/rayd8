@@ -10,7 +10,7 @@ export function developmentWriteAllowed(input: {
     return true
   }
 
-  return input.branchId === PRIME_DEV_BRANCH_ID && input.branchId !== PRODUCTION_BRANCH_ID
+  return input.branchId === PRIME_DEV_BRANCH_ID
 }
 
 export function isLocalDatabaseUrl(url: string | undefined) {
@@ -29,8 +29,7 @@ export function primeDevWriteAllowed(input: {
   return (
     input.nodeEnv !== 'production' &&
     input.primeEnabled &&
-    input.branchId === PRIME_DEV_BRANCH_ID &&
-    input.branchId !== PRODUCTION_BRANCH_ID
+    input.branchId === PRIME_DEV_BRANCH_ID
   )
 }
 

@@ -552,7 +552,7 @@ export function designPlanFor(input: DesignSource, variant?: number, adjustments
   return plan
 }
 
-export function legacyDuplicatePlan(kind: 'waves' | 'fan', code = kind): DesignPlan {
+export function legacyDuplicatePlan(kind: 'waves' | 'fan', code: string = kind): DesignPlan {
   const base = designPlanFor({ publicCode: code, name: kind, category: kind === 'waves' ? 'breath' : 'circulation' }, 0, {
     primaryFamily: kind === 'waves' ? 'waveform' : 'branching',
     subtype: kind === 'waves' ? 'parallel-waves' : 'five-reach',

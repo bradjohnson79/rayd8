@@ -21,10 +21,10 @@ export function imageGenerationRequest(prompt: string, quality: FoundryImageQual
   return {
     model: FOUNDRY_IMAGE_MODEL,
     prompt,
-    size: FOUNDRY_IMAGE_SIZE,
+    size: '1024x1024' as const,
     quality,
-    background: 'transparent',
-    output_format: FOUNDRY_IMAGE_FORMAT,
+    background: 'transparent' as const,
+    output_format: 'png' as const,
     n: 1,
   }
 }

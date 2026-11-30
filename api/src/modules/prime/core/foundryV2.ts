@@ -264,8 +264,8 @@ function buildCrystalline(seed: number, profile: Profile, attempt: number): V2St
   const axes = [0.4, 1.2, 2.1].map((angle) => angle + random() * 0.4)
   const facets = axes.flatMap((angle, index) => {
     const length = 120 + profile.expansion * 160 + index * 30
-    const tip = [originX + Math.cos(angle) * length, originY - Math.sin(angle) * length]
-    const side = [originX + Math.cos(angle + 0.45) * length * 0.45, originY - Math.sin(angle + 0.45) * length * 0.45]
+    const tip: [number, number] = [originX + Math.cos(angle) * length, originY - Math.sin(angle) * length]
+    const side: [number, number] = [originX + Math.cos(angle + 0.45) * length * 0.45, originY - Math.sin(angle + 0.45) * length * 0.45]
     return [
       stroke(poly([[originX, originY], tip, side]), 1.7),
       stroke(line(originX, originY, tip[0]!, tip[1]!, 6), 1.2),
@@ -644,10 +644,10 @@ function buildMandala(seed: number, profile: Profile, attempt: number): V2Stroke
   const ring = stroke(arc(cx, cy, 70 + mode * 16, 70 + mode * 16, 1, 0, 28), 1.6)
   const marks = Array.from({ length: petals }, (_, index) => {
     const angle = (Math.PI * 2 * index) / petals + mode * 0.2
-    const tip = [cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius]
+    const tip: [number, number] = [cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius]
     if (mode === 1) {
-      const left = [cx + Math.cos(angle - 0.3) * radius * 0.55, cy + Math.sin(angle - 0.3) * radius * 0.55]
-      const right = [cx + Math.cos(angle + 0.3) * radius * 0.55, cy + Math.sin(angle + 0.3) * radius * 0.55]
+      const left: [number, number] = [cx + Math.cos(angle - 0.3) * radius * 0.55, cy + Math.sin(angle - 0.3) * radius * 0.55]
+      const right: [number, number] = [cx + Math.cos(angle + 0.3) * radius * 0.55, cy + Math.sin(angle + 0.3) * radius * 0.55]
       return stroke(poly([left, tip, right]), 1.5)
     }
     if (mode === 2) {
